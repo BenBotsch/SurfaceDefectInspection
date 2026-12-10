@@ -12,6 +12,12 @@ repos:
         exclude: ^docs/figures/.*\.svg$
       - id: check-added-large-files
         args: [--maxkb=1024]
+  # Same version as figurekit in uv.lock.
+  - repo: https://github.com/BenBotsch/FigureKit
+    rev: v1.4.0
+    hooks:
+      - id: figkit-check
+        args: [docs/figures, docs/figures/page]
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.3
     hooks:

@@ -56,22 +56,25 @@ The confusion matrices show where the two models differ. The baseline mixes up t
 classes crazing, patches and pitted surface, which HOG describes badly. The ResNet18 of seed 0
 makes three errors, all between inclusion and scratches.
 
+<p><strong>ResNet18 misclassifies 3 of 180 test images, the baseline 64.</strong> Row-normalised confusion matrices on the test split, rows are the true class, columns the predicted one.</p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/confusion-dark.svg">
-  <img alt="Row-normalised confusion matrices of HOG + linear SVM and ResNet18 on the test split" src="docs/figures/confusion.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/confusion.en-dark.svg">
+  <img src="docs/figures/page/confusion.en.svg" alt="Two row-normalised confusion matrices for the six classes: HOG + linear SVM with accuracy 0.644 and many entries off the diagonal, ResNet18 with accuracy 0.983 and 3 images off the diagonal.">
 </picture>
 
+<p><strong>ResNet18 gains most on pitted surface.</strong> F1 per class on the test split, largest gain on top.</p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/per_class_f1-dark.svg">
-  <img alt="Per-class F1 of HOG + linear SVM and ResNet18 as a dumbbell chart, largest gain on top: pitted surface rises from 0.42 to 1.00, scratches from 0.84 to 0.95" src="docs/figures/per_class_f1.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/per_class_f1.en-dark.svg">
+  <img src="docs/figures/page/per_class_f1.en.svg" alt="Dumbbell chart of the F1 per class. HOG + linear SVM ranges from 0.42 for pitted surface to 0.84 for scratches, ResNet18 from 0.95 to 1.00.">
 </picture>
 
 Training is short. The validation F1 of all three seeds reaches 1.0 within four epochs, with single
 dips afterwards, and the first epoch with the best validation F1 is kept.
 
+<p><strong>Every seed reaches its best validation F1 by epoch 4.</strong> Mean of 3 seeds as a line, lowest to highest seed as a band.</p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/training-dark.svg">
-  <img alt="Training loss on a log scale and validation macro F1 per epoch, as the mean of seeds 0, 1 and 2 with a band from the lowest to the highest seed" src="docs/figures/training.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/training.en-dark.svg">
+  <img src="docs/figures/page/training.en.svg" alt="Two line charts over 15 epochs for 3 seeds: the training loss on a log scale falls from 0.17 to 0.0030, the validation macro F1 reaches 1.000.">
 </picture>
 
 The three misclassified test images, with the class the model chose and its probability. All three
@@ -92,9 +95,10 @@ scratches example has a probability of only 0.47, and its map sits on the ends o
 rather than along it. In both scratches images that were taken for inclusions, the map lies beside
 the scratch and not on it, so the model decided on the surrounding surface.
 
+<p><strong>Where ResNet18 looks.</strong> Images: NEU surface defect database (K. Song and Y. Yan, 2013), cleaned release KeenForgeAI/NEU-DET-corrected, CC BY 4.0. Downsized, Grad-CAM overlays added.</p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/gradcam-dark.webp">
-  <img alt="Grad-CAM maps for one correct test image per class and for the three misclassified images" src="docs/figures/gradcam.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/gradcam.en-dark.webp">
+  <img src="docs/figures/page/gradcam.en.webp" alt="9 test images from NEU-DET, each above the same image with its Grad-CAM map: one correctly classified image per class with its probability and the 3 misclassified images with their true and predicted class.">
 </picture>
 
 ## Robustness
@@ -103,9 +107,10 @@ The test images were corrupted at five levels each by Gaussian noise, Gaussian b
 offset, reduced contrast and JPEG compression. Level 0 is the clean image, and the noise is seeded,
 so every model sees the same corrupted images.
 
+<p><strong>Under corruption, ResNet18 falls from 0.983 to as low as 0.233.</strong> Test accuracy over 5 levels of 5 corruptions, the first level is the unchanged image.</p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/robustness-dark.svg">
-  <img alt="Test accuracy of HOG + SVM, ResNet18 and ResNet18 INT8 over five levels of five corruptions" src="docs/figures/robustness.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/robustness.en-dark.svg">
+  <img src="docs/figures/page/robustness.en.svg" alt="5 line charts, one each for Gaussian noise, Gaussian blur, brightness, contrast and JPEG, with the test accuracy of HOG + linear SVM, ResNet18 and ResNet18 INT8 over 5 levels. Every curve ends lower than it starts, ResNet18 from 0.983 to as low as 0.233.">
 </picture>
 
 The ResNet18 is far less robust than its clean accuracy suggests. Gaussian noise with a standard
@@ -169,7 +174,7 @@ uv run sdi train           # ResNet18 -> runs/model.pt, runs/history.json, runs/
 uv run sdi evaluate        # PyTorch and ONNX Runtime on the test split -> results/
 uv run sdi export          # runs/model.onnx for the C++ classifier
 uv run pytest              # unit tests, ONNX parity, a training smoke test on synthetic images
-uv run pre-commit install  # ruff, ruff format and clang-format before every commit
+uv run pre-commit install  # ruff, clang-format and figkit check before every commit
 ```
 
 The multi-seed table, the figures and the studies above:
@@ -180,7 +185,7 @@ uv run sdi train --seed 2 --run-dir runs/seed2
 uv run sdi seeds runs runs/seed1 runs/seed2    # -> results/seeds.{json,md}, results/seeds/
 uv run sdi figures                             # -> docs/figures/, light and dark, SVG/WebP + PNG
 uv run sdi gradcam                             # -> docs/figures/gradcam.webp
-uv run figkit check docs/figures               # pairs, transparency and file sizes
+uv run figkit check docs/figures docs/figures/page  # pairs, transparency and file sizes
 uv run sdi robustness                          # -> results/robustness.{json,md}, figure
 uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
 uv run sdi report --check                      # results/*.md still match results/*.json

@@ -48,6 +48,13 @@ title, caption and alt text from there. The subtitle of `gradcam` is the attribu
 `sdi figures` writes the charts, `sdi gradcam` the Grad-CAM figure; each rewrites the manifest for
 the files on disk.
 
+The project README shows the English files of `page/`, except `samples` and `errors`. `figkit embed`
+prints their HTML with the texts of `figures.json`, and a test compares it with the README:
+
+```sh
+uv run figkit embed docs/figures/page robustness --language en --caption
+```
+
 ## Attribution
 
 `samples`, `errors` and `gradcam` contain images from NEU-DET and need a credit wherever they are
