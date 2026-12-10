@@ -141,13 +141,17 @@ wheels = [
 ]
 
 [[package]]
-name = "figkit"
-version = "0.2.1"
-source = { git = "https://github.com/BenBotsch/FigureKit?rev=v0.2.1#a4dce03ca8490c6d9b7bc525ee9a85b95bbb8702" }
+name = "figurekit"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/40/9a/dd5c5cc6a3d12f9e9e2cc0d90b534c3439e783bf9df5605b8e1f36d60dec/figurekit-1.4.0.tar.gz", hash = "sha256:680e4afdd0b3401d07d69452b014924ce061a7f7fc00ac09ce4673a75327e7ee", size = 964686, upload-time = "2026-12-10T14:34:50.676Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/23/e2/3e90039dd7edc03b194f1ef33e3327769a6fc7a2b4885aa5e0b0bfb45645/figurekit-1.4.0-py3-none-any.whl", hash = "sha256:d1848fbca776b518d855dd330556b40debb42bbb5fb00d774fd75813e037cfaa", size = 275105, upload-time = "2026-12-10T14:34:48.986Z" },
 ]
 
 [[package]]
@@ -808,7 +812,7 @@ dev = [
     { name = "ruff" },
 ]
 figures = [
-    { name = "figkit" },
+    { name = "figurekit" },
 ]
 
 [package.metadata]
@@ -834,7 +838,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.11" },
 ]
-figures = [{ name = "figkit", git = "https://github.com/BenBotsch/FigureKit?rev=v0.2.1" }]
+figures = [{ name = "figurekit", specifier = ">=1.4" }]
 
 [[package]]
 name = "sympy"

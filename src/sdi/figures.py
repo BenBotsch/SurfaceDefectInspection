@@ -19,6 +19,7 @@ from typing import Any
 
 import cv2
 import figkit
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
@@ -31,6 +32,10 @@ from matplotlib.ticker import MaxNLocator
 from sdi.dataset import CLASSES, Sample
 from sdi.metrics import Report, abbreviate
 from sdi.preprocess import read_gray
+
+# This module only writes files. figkit leaves the backend alone, and the default one on a desktop
+# opens a window per figure, which needs a working Tk.
+matplotlib.use("Agg")
 
 Draw = Callable[[Theme], Figure]
 
