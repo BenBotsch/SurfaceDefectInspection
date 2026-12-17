@@ -24,6 +24,23 @@ def test_int8_model_is_smaller_and_returns_probabilities(tmp_path: Path) -> None
     assert any(n.op_type == "QuantizeLinear" for n in onnx.load(str(int8)).graph.node)
 
 
+def test_int8_weights_use_seven_bits_against_saturation(tmp_path: Path) -> None:
+    """Full 8 bit weights saturate the U8S8 kernel on CPUs without VNNI."""
+    fixture = parity_fixture(tmp_path / "fixture")
+
+    int8 = quantize_onnx(
+        fixture / "model.onnx", tmp_path / "int8.onnx", [Sample(fixture / "image.png", 0)] * 4
+    )
+
+    weights = [
+        np.abs(onnx.numpy_helper.to_array(t)).max()
+        for t in onnx.load(str(int8)).graph.initializer
+        if t.data_type == onnx.TensorProto.INT8
+    ]
+    assert weights
+    assert max(weights) <= 64
+
+
 def test_quantisation_needs_calibration_samples(tmp_path: Path) -> None:
     fixture = parity_fixture(tmp_path / "fixture")
 
