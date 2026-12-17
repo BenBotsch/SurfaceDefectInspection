@@ -27,8 +27,9 @@ that an image shows no defect at all, because there is no such class.
 at a pinned revision, a cleaned release of the NEU surface defect database (Song and Yan, 2013)
 without duplicate images. It has 200 x 200 greyscale images in six classes (crazing, inclusion,
 patches, pitted surface, rolled-in scale, scratches) and a seeded, class-stratified 80/10/10 split.
-The test split has 30 images per class. Training uses flips and a brightness and contrast change
-of up to 15 grey levels and 15 %.
+The test split has 30 images per class. Training uses flips, a brightness and contrast change
+of up to 15 grey levels and 15 %, and with a probability of 0.3 each Gaussian blur, noise and JPEG
+compression.
 
 ## Evaluation
 
@@ -38,29 +39,30 @@ evaluation. Numbers are for the 180 test images.
 | Model | Test accuracy | Macro F1 |
 | --- | ---: | ---: |
 | HOG + linear SVM baseline | 0.644 | 0.620 |
-| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.993 ± 0.008 | 0.993 ± 0.008 |
-| ResNet18 seed 0, ONNX Runtime INT8 | 0.972 | 0.972 |
+| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 |
+| ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 |
 
-One test image is worth 0.6 points of accuracy, so the differences between seeds are one to three
-images. The three errors of the seed-0 model are confusions between inclusion and scratches.
+One test image is worth 0.6 points of accuracy, so the differences between seeds are zero to two
+images. The seed-0 model makes no error on the test split, and seed 2 makes two.
 Per-class metrics, confusion matrices and predictions are in [results/](results/).
 
 ## Robustness
 
-Accuracy falls quickly once images differ from the training data. Gaussian noise with a standard
-deviation of 10 grey levels brings the float model to 0.528, a Gaussian blur of 1 pixel to 0.628,
-JPEG at quality 50 to 0.789 and a brightness offset of 50 grey levels to 0.806. The INT8 model
-behaves like the float model except for brightness, where it falls to 0.644 at an offset of 50 and
-to 0.250 at 100. [results/robustness.md](results/robustness.md) has every level.
+The model resists the corruptions it was trained on: Gaussian noise of 10 grey levels, a blur of
+1 pixel and JPEG at quality 25 leave the float model at 1.000, 0.994 and 1.000. Strong corruption
+still costs accuracy: 0.694 at a noise of 30 grey levels, 0.667 at a brightness offset of 100 and
+0.356 at a contrast factor of 0.2. Motion blur, which training never sees, brings it to 0.817 at a
+length of 5 pixels and 0.467 at 15. The INT8 model follows the float model within a few points
+(0.711 at a brightness offset of 100). [results/robustness.md](results/robustness.md) has every
+level.
 
 ## Limits
 
 The test split comes from the same source and the same acquisition as the training data, so the
 accuracy says nothing about another plant, camera or lighting. NEU-DET is close to saturated, and
-the scores are likely higher than a production task would give. The Grad-CAM maps in the README
-show that two of the three errors rest on the surface beside the defect. The INT8 model was
-calibrated on unmodified training images, and it should be recalibrated on images that represent
-the target conditions before it is used elsewhere.
+the scores are likely higher than a production task would give. The INT8 model was calibrated on
+unmodified training images, and it should be recalibrated on images that represent the target
+conditions before it is used elsewhere. Its 7-bit weights avoid saturation on CPUs without VNNI.
 
 ## Licence
 
