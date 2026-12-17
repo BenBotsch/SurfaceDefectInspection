@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from math import sqrt
 from typing import Any
 
 import numpy as np
@@ -88,11 +89,43 @@ def evaluate(
     )
 
 
+# Two-sided 95 % quantile of the standard normal distribution.
+Z_95 = 1.959964
+
+
+def wilson_interval(correct: int, total: int, z: float = Z_95) -> tuple[float, float]:
+    """Wilson score interval of a proportion, by default at 95 % confidence.
+
+    Unlike the normal approximation it stays inside [0, 1] and is not degenerate for 0 or all
+    correct, which is the usual case on a saturated benchmark.
+
+    Raises:
+        ValueError: If ``total`` is not positive or ``correct`` is outside ``0..total``.
+    """
+    if total < 1 or not 0 <= correct <= total:
+        raise ValueError(f"need 0 <= correct <= total and total >= 1, got {correct} of {total}")
+    p = correct / total
+    scale = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / scale
+    half = z * sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / scale
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def accuracy_interval(report: Report) -> tuple[float, float]:
+    """The 95 % Wilson interval of the accuracy, from the confusion matrix of the report."""
+    correct = sum(row[i] for i, row in enumerate(report.confusion))
+    return wilson_interval(correct, sum(sum(row) for row in report.confusion))
+
+
 def to_markdown(report: Report) -> str:
     """Per-class table and confusion matrix of a report."""
+    low, high = accuracy_interval(report)
     lines = [
         f"**{report.model}** on {report.split}: accuracy {report.accuracy:.3f}, "
         f"macro F1 {report.macro_f1:.3f}",
+        "",
+        f"95 % Wilson interval of the accuracy: {low:.3f} to {high:.3f}, "
+        f"from {sum(sum(row) for row in report.confusion)} images.",
         "",
         "| Class | Precision | Recall | F1 | Images |",
         "| --- | ---: | ---: | ---: | ---: |",

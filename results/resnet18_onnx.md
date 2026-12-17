@@ -1,5 +1,7 @@
 **ResNet18 (ONNX)** on test: accuracy 1.000, macro F1 1.000
 
+95 % Wilson interval of the accuracy: 0.979 to 1.000, from 180 images.
+
 | Class | Precision | Recall | F1 | Images |
 | --- | ---: | ---: | ---: | ---: |
 | crazing | 1.000 | 1.000 | 1.000 | 30 |

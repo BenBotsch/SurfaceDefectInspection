@@ -148,7 +148,9 @@ current model. The C++ row of the table is the latency measured then.
 ## What these numbers do and do not say
 
 NEU-DET is close to saturated for classification. The validation F1 reaches 1.0 within six epochs,
-and one test image is worth 0.6 points of accuracy. The differences between seeds are zero to two
+and one test image is worth 0.6 points of accuracy. The Wilson interval of each accuracy is in the
+header of its file in [results/](results/), and with 180 images it is wide enough that the models
+near 1.0 cannot be told apart. The differences between seeds are zero to two
 images and are not evidence that one run is better. The data is also easier than production
 inspection, because every image is a 200 x 200 crop that shows a single defect class. The baseline
 shows why learned features matter here. It does not show that the model would hold up on a
