@@ -3,34 +3,34 @@
     {
       "runtime": "PyTorch CPU",
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
-      "accuracy": 0.9833,
+      "accuracy": 1.0,
       "size_mb": 44.77,
-      "median_ms": 23.41,
-      "p95_ms": 26.65
+      "median_ms": 21.61,
+      "p95_ms": 29.53
     },
     {
       "runtime": "PyTorch CUDA",
       "device": "Quadro RTX 4000",
-      "accuracy": 0.9833,
+      "accuracy": 1.0,
       "size_mb": 44.77,
-      "median_ms": 3.55,
-      "p95_ms": 5.38
+      "median_ms": 3.27,
+      "p95_ms": 4.18
     },
     {
       "runtime": "ONNX Runtime FP32",
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
-      "accuracy": 0.9833,
+      "accuracy": 1.0,
       "size_mb": 44.68,
-      "median_ms": 9.66,
-      "p95_ms": 10.51
+      "median_ms": 9.4,
+      "p95_ms": 12.14
     },
     {
       "runtime": "ONNX Runtime INT8",
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
-      "accuracy": 0.9722,
+      "accuracy": 1.0,
       "size_mb": 11.29,
-      "median_ms": 5.73,
-      "p95_ms": 6.63
+      "median_ms": 4.76,
+      "p95_ms": 6.22
     },
     {
       "runtime": "OpenCV DNN (C++)",
