@@ -33,13 +33,19 @@ constexpr double kTolerance = 1e-5;
 // JSON parser is not needed.
 std::vector<double> expected_probabilities(const std::string& path) {
   std::ifstream file(path);
+  if (!file) {
+    std::fprintf(stderr, "cannot read %s\n", path.c_str());
+    return {};
+  }
   std::stringstream buffer;
   buffer << file.rdbuf();
   const std::string text = buffer.str();
   std::vector<double> values;
   auto key = text.find("\"probabilities\"");
   if (key == std::string::npos) return values;
-  const char* cursor = text.c_str() + text.find('[', key) + 1;
+  const auto open = text.find('[', key);
+  if (open == std::string::npos) return values;
+  const char* cursor = text.c_str() + open + 1;
   while (*cursor != ']' && *cursor != '\0') {
     char* end = nullptr;
     double value = std::strtod(cursor, &end);
@@ -119,8 +125,12 @@ int main(int argc, char** argv) {
   for (const auto& [name, preprocess] : kWrongPreprocessing) {
     net.setInput(cv::dnn::blobFromImage(preprocess(image)), "image");
     const cv::Mat out = net.forward("probabilities");
-    const double difference =
-        largest_difference(std::vector<float>(out.begin<float>(), out.end<float>()), expected);
+    const std::vector<float> wrong(out.begin<float>(), out.end<float>());
+    if (wrong.size() != expected.size()) {
+      std::fprintf(stderr, "%s: model returned %zu values\n", name.c_str(), wrong.size());
+      return 1;
+    }
+    const double difference = largest_difference(wrong, expected);
     const bool caught = difference > kTolerance;
     std::printf("%-22s %.2e %s\n", name.c_str(), difference, caught ? "caught" : "NOT CAUGHT");
     ok = ok && caught;

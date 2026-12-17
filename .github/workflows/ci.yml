@@ -45,6 +45,9 @@ jobs:
       - run: cmake -S cpp -B build -DSDI_FIXTURE="$RUNNER_TEMP/fixture"
       - run: cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
+      - run: cmake -S cpp -B build-asan -DSDI_FIXTURE="$RUNNER_TEMP/fixture" -DSDI_SANITIZE=ON
+      - run: cmake --build build-asan -j
+      - run: ctest --test-dir build-asan --output-on-failure
 
   audit:
     runs-on: ubuntu-24.04

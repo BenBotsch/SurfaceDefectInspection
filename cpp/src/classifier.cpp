@@ -1,6 +1,7 @@
 #include "classifier.hpp"
 
 #include <stdexcept>
+#include <string>
 
 #include <opencv2/imgproc.hpp>
 
@@ -26,7 +27,13 @@ Classifier::Classifier(const std::string& model_path) : net_(cv::dnn::readNetFro
 std::vector<float> Classifier::probabilities(const cv::Mat& gray) {
   net_.setInput(preprocess(gray), "image");
   cv::Mat out = net_.forward("probabilities");
-  return std::vector<float>(out.begin<float>(), out.end<float>());
+  std::vector<float> probabilities(out.begin<float>(), out.end<float>());
+  // A model with another number of classes must not be read with the wrong class names.
+  if (probabilities.size() != kClasses.size()) {
+    throw std::runtime_error("model returned " + std::to_string(probabilities.size()) +
+                             " values, expected " + std::to_string(kClasses.size()));
+  }
+  return probabilities;
 }
 
 }  // namespace sdi

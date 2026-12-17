@@ -9,3 +9,5 @@ COPY . .
 RUN uv sync --frozen --no-default-groups && uv run --no-sync sdi parity-fixture /tmp/fixture
 RUN cmake -S cpp -B build -DSDI_FIXTURE=/tmp/fixture && cmake --build build -j \
     && ctest --test-dir build --output-on-failure
+RUN cmake -S cpp -B build-asan -DSDI_FIXTURE=/tmp/fixture -DSDI_SANITIZE=ON \
+    && cmake --build build-asan -j && ctest --test-dir build-asan --output-on-failure
