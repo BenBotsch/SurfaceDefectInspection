@@ -29,8 +29,8 @@ class TrainConfig:
     weight_decay: float = 1e-4
     seed: int = 0
     pretrained: bool = True
-    # Adds blur, noise and JPEG compression to the training images; off for the README results.
-    corruption_augmentation: bool = False
+    # Adds blur, noise and JPEG compression to the training images.
+    corruption_augmentation: bool = True
 
 
 class ImageDataset(Dataset[tuple[torch.Tensor, int]]):

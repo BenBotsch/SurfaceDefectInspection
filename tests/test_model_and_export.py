@@ -142,8 +142,8 @@ def test_report_counts_and_renders() -> None:
     assert "| a | 1 | 1 |" in to_markdown(report)
 
 
-def test_corruption_augmentation_is_off_by_default_and_reaches_the_dataset(tmp_path: Path) -> None:
-    assert TrainConfig().corruption_augmentation is False
+def test_corruption_augmentation_is_on_by_default_and_reaches_the_dataset(tmp_path: Path) -> None:
+    assert TrainConfig().corruption_augmentation is True
     rng = np.random.default_rng(0)
     path = tmp_path / "a.png"
     cv2.imwrite(str(path), rng.integers(30, 220, (200, 200), dtype=np.uint8))

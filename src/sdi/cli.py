@@ -262,7 +262,7 @@ def _figures(data: Path) -> None:
         "per_class_f1": (figures.per_class_figure(baseline, resnet), figures.CHART),
         "training": (figures.training_figure(histories), figures.CHART),
         "errors": (figures.errors_figure(errors), figures.PHOTO),
-        "robustness": (figures.robustness_figure(robustness, columns=3), figures.CHART),
+        "robustness": (figures.robustness_figure(robustness, columns=4), figures.CHART),
     }
     for name, (draw, outputs) in jobs.items():
         for path in figkit.render(FIGURES, name, draw, outputs):
@@ -399,7 +399,7 @@ def _robustness(data: Path, run_dir: Path) -> None:
     markdown = robustness_to_markdown(result)
     write_text(RESULTS / "robustness.md", markdown + "\n")
     print(markdown)
-    draw = figures.robustness_figure(result, columns=3)
+    draw = figures.robustness_figure(result, columns=4)
     for path in figkit.render(FIGURES, "robustness", draw, figures.CHART):
         print(f"wrote {path}")
     _write_page("robustness", draw)
@@ -420,8 +420,9 @@ def _parser() -> argparse.ArgumentParser:
     train_cmd.add_argument("--run-dir", type=Path, default=RUNS, help="output directory")
     train_cmd.add_argument(
         "--corruption-augmentation",
-        action="store_true",
-        help="also augment with blur, noise and JPEG compression",
+        action=argparse.BooleanOptionalAction,
+        default=TrainConfig().corruption_augmentation,
+        help="also augment with blur, noise and JPEG compression (default: on)",
     )
     eval_cmd = sub.add_parser("evaluate", help="evaluate a model with PyTorch and ONNX Runtime")
     eval_cmd.add_argument("--run-dir", type=Path, default=RUNS)

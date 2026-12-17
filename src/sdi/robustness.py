@@ -1,8 +1,10 @@
 """Image corruptions of increasing strength, and the accuracy of models on corrupted images.
 
 The corruptions stand in for what changes on a production line: sensor noise, defocus, lighting
-and compression. Training only augments brightness by up to 15 grey levels and contrast by up
-to 15 %, so most of these strengths are outside what the models have seen.
+and compression. Training augments brightness and contrast mildly and, with
+``TrainConfig.corruption_augmentation``, adds Gaussian noise, Gaussian blur and JPEG compression
+(see ``sdi.preprocess.degrade``). Motion blur, speckle noise and gamma are never used in training,
+so they measure robustness to corruptions the model has not been trained on.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -51,6 +53,24 @@ def jpeg(image: Image, quality: float, _: np.random.Generator) -> Image:
     return np.asarray(cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE), dtype=np.uint8)
 
 
+def motion_blur(image: Image, length: float, _: np.random.Generator) -> Image:
+    """Blur horizontally with a box kernel of ``length`` pixels, as a moving strip would."""
+    size = int(length)
+    kernel = np.zeros((size, size), dtype=np.float32)
+    kernel[size // 2, :] = 1 / size
+    return np.asarray(cv2.filter2D(image, -1, kernel), dtype=np.uint8)
+
+
+def speckle_noise(image: Image, sigma: float, rng: np.random.Generator) -> Image:
+    """Multiply every pixel by ``1 + n`` with Gaussian ``n`` of standard deviation ``sigma``."""
+    return _to_uint8(image * (1 + rng.normal(0, sigma, image.shape)))
+
+
+def gamma(image: Image, exponent: float, _: np.random.Generator) -> Image:
+    """Darken with ``255 * (x / 255) ** exponent``, a nonlinear response of the sensor."""
+    return _to_uint8(255 * (image.astype(np.float32) / 255) ** exponent)
+
+
 @dataclass(frozen=True, slots=True)
 class Corruption:
     """A corruption and its strengths. The first strength is the clean image."""
@@ -79,6 +99,10 @@ CORRUPTIONS = (
     Corruption("Brightness", "offset", (0, 25, 50, 75, 100), brightness),
     Corruption("Contrast", "factor", (1, 0.75, 0.5, 0.35, 0.2), contrast),
     Corruption("JPEG", "quality", (100, 50, 25, 10, 5), jpeg),
+    # Not part of the training augmentation.
+    Corruption("Motion blur", "length (px)", (0, 3, 5, 9, 15), motion_blur),
+    Corruption("Speckle noise", "sigma", (0, 0.05, 0.1, 0.2, 0.3), speckle_noise),
+    Corruption("Gamma", "exponent", (1, 1.3, 1.6, 2, 2.5), gamma),
 )
 
 
