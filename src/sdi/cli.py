@@ -254,6 +254,8 @@ def _figures(data: Path) -> None:
         for p in _predictions()
         if p["label"] != p["predicted"]
     ]
+    if not errors:
+        print("no misclassified test image, so no errors figure")
     robustness = json.loads((RESULTS / "robustness.json").read_text(encoding="utf-8"))
     # Photographs are WebP and PNG, charts SVG and PNG.
     jobs = {
@@ -261,7 +263,7 @@ def _figures(data: Path) -> None:
         "confusion": (figures.confusion_figure([baseline, resnet]), figures.CHART),
         "per_class_f1": (figures.per_class_figure(baseline, resnet), figures.CHART),
         "training": (figures.training_figure(histories), figures.CHART),
-        "errors": (figures.errors_figure(errors), figures.PHOTO),
+        **({"errors": (figures.errors_figure(errors), figures.PHOTO)} if errors else {}),
         "robustness": (figures.robustness_figure(robustness, columns=4), figures.CHART),
     }
     for name, (draw, outputs) in jobs.items():

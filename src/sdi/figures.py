@@ -71,10 +71,14 @@ NAMES = {
         "Gaussian blur": "Gaußsche Unschärfe",
         "Brightness": "Helligkeit",
         "Contrast": "Kontrast",
+        "Motion blur": "Bewegungsunschärfe",
+        "Speckle noise": "Speckle",
         "sigma": "Sigma",
         "sigma (px)": "Sigma (px)",
         "offset": "Versatz",
         "factor": "Faktor",
+        "length (px)": "Länge",
+        "exponent": "Exponent",
         "quality": "Qualität",
     },
 }
@@ -558,8 +562,8 @@ def robustness_figure(data: dict[str, Any], columns: int | None = None) -> Draw:
             ax.set_ylim(0, 1.03)
             ax.yaxis.grid(True)
             ax.set_axisbelow(True)
-        for row in grid:
-            row[0].set_ylabel(text("robustness.accuracy"))
+        # One label for all rows keeps the SVG of the many panels below the size budget.
+        figure.supylabel(text("robustness.accuracy"), fontsize=plt.rcParams["axes.labelsize"])
         first = axes[0]
         first.text(
             0,
