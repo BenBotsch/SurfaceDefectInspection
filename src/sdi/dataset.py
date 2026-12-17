@@ -3,10 +3,12 @@
 The images come from the NEU Surface Defect Database (Song and Yan, 2013) in the cleaned release
 ``KeenForgeAI/NEU-DET-corrected``, which removes duplicates and adds a seeded, class-stratified
 80/10/10 split. The upstream data has no stated licence, so this repository does not ship it;
-:func:`download` fetches it and checks every file against its SHA-256.
+:func:`download` fetches it and checks every file against the checksum the Hub lists for it: the
+SHA-256 for LFS files, the Git blob hash for the others.
 """
 
 import hashlib
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,10 +45,14 @@ class Sample:
 
 @dataclass(frozen=True, slots=True)
 class RemoteFile:
-    """A file of the dataset repository with its expected SHA-256."""
+    """A file of the dataset repository with its expected checksum.
+
+    ``sha256`` is set for LFS files, ``blob_oid`` (the Git blob SHA-1) for every file.
+    """
 
     path: str
-    sha256: str
+    sha256: str | None
+    blob_oid: str | None
 
 
 def label_of(name: str) -> int:
@@ -90,8 +96,9 @@ def remote_files(client: httpx.Client) -> Iterator[RemoteFile]:
             response.raise_for_status()
             for entry in response.json():
                 if entry["type"] == "file":
-                    sha = entry["lfs"]["oid"] if "lfs" in entry else None
-                    yield RemoteFile(entry["path"], sha or "")
+                    yield RemoteFile(
+                        entry["path"], entry.get("lfs", {}).get("oid"), entry.get("oid")
+                    )
             url = response.links.get("next", {}).get("url")
 
 
@@ -100,9 +107,10 @@ def download(
     client: httpx.Client | None = None,
     progress: Callable[[int], None] = lambda _: None,
 ) -> int:
-    """Download what is missing or changed into ``root`` and check every image.
+    """Download what is missing or changed into ``root`` and check every file.
 
-    Files without an LFS hash, the split lists, are taken as they are.
+    Every file is verified against the checksum listed by the Hub, and written atomically, so an
+    interrupted download never leaves a partial file that later counts as complete.
 
     Args:
         root: Target directory.
@@ -113,24 +121,24 @@ def download(
         The number of files downloaded.
 
     Raises:
-        DatasetError: If a downloaded file does not match its SHA-256.
+        DatasetError: If a file has no checksum, does not match it, or lies outside ``root``.
     """
     own = client is None
     client = client or httpx.Client(timeout=60, follow_redirects=True)
     fetched = 0
     try:
         for count, remote in enumerate(remote_files(client), start=1):
-            target = root / remote.path
-            if not (target.is_file() and _matches(target.read_bytes(), remote.sha256)):
+            target = _target(root, remote.path)
+            if not (target.is_file() and _matches(target.read_bytes(), remote)):
                 url = (
                     f"https://huggingface.co/datasets/{REPOSITORY}/resolve/{REVISION}/{remote.path}"
                 )
                 response = client.get(url)
                 response.raise_for_status()
-                if not _matches(response.content, remote.sha256):
-                    raise DatasetError(f"{remote.path} does not match its SHA-256")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(response.content)
+                if not _matches(response.content, remote):
+                    kind = "SHA-256" if remote.sha256 else "Git blob hash"
+                    raise DatasetError(f"{remote.path} does not match its {kind}")
+                _write_atomic(target, response.content)
                 fetched += 1
             progress(count)
     finally:
@@ -139,5 +147,24 @@ def download(
     return fetched
 
 
-def _matches(content: bytes, sha256: str) -> bool:
-    return not sha256 or hashlib.sha256(content).hexdigest() == sha256
+def _target(root: Path, name: str) -> Path:
+    target = (root / name).resolve()
+    if not target.is_relative_to(root.resolve()):
+        raise DatasetError(f"{name!r} lies outside {root}")
+    return target
+
+
+def _matches(content: bytes, remote: RemoteFile) -> bool:
+    if remote.sha256:
+        return hashlib.sha256(content).hexdigest() == remote.sha256
+    if remote.blob_oid:
+        blob = hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False)
+        return blob.hexdigest() == remote.blob_oid
+    raise DatasetError(f"{remote.path} has no checksum on the Hub")
+
+
+def _write_atomic(target: Path, content: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f"{target.name}.part")
+    partial.write_bytes(content)
+    os.replace(partial, target)
