@@ -29,15 +29,24 @@ class TrainConfig:
     weight_decay: float = 1e-4
     seed: int = 0
     pretrained: bool = True
+    # Adds blur, noise and JPEG compression to the training images; off for the README results.
+    corruption_augmentation: bool = False
 
 
 class ImageDataset(Dataset[tuple[torch.Tensor, int]]):
     """Samples as tensors, augmented when a random generator is given."""
 
-    def __init__(self, samples: Sequence[Sample], rng: np.random.Generator | None = None) -> None:
+    def __init__(
+        self,
+        samples: Sequence[Sample],
+        rng: np.random.Generator | None = None,
+        *,
+        corruptions: bool = False,
+    ) -> None:
         self._samples = samples
         self._images = [read_gray(s.path) for s in samples]
         self._rng = rng
+        self._corruptions = corruptions
 
     def __len__(self) -> int:
         return len(self._samples)
@@ -45,7 +54,7 @@ class ImageDataset(Dataset[tuple[torch.Tensor, int]]):
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         image = self._images[index]
         if self._rng is not None:
-            image = augment(image, self._rng)
+            image = augment(image, self._rng, corruptions=self._corruptions)
         return torch.from_numpy(to_tensor(image)), self._samples[index].label
 
 
@@ -101,7 +110,11 @@ def train(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model(len(CLASSES), pretrained=config.pretrained).to(device)
     loader = DataLoader(
-        ImageDataset(train_samples, np.random.default_rng(config.seed)),
+        ImageDataset(
+            train_samples,
+            np.random.default_rng(config.seed),
+            corruptions=config.corruption_augmentation,
+        ),
         batch_size=config.batch_size,
         shuffle=True,
         generator=torch.Generator().manual_seed(config.seed),

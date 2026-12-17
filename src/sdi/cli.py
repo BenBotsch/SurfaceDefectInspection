@@ -418,6 +418,11 @@ def _parser() -> argparse.ArgumentParser:
     train_cmd.add_argument("--epochs", type=int, default=TrainConfig().epochs)
     train_cmd.add_argument("--seed", type=int, default=TrainConfig().seed)
     train_cmd.add_argument("--run-dir", type=Path, default=RUNS, help="output directory")
+    train_cmd.add_argument(
+        "--corruption-augmentation",
+        action="store_true",
+        help="also augment with blur, noise and JPEG compression",
+    )
     eval_cmd = sub.add_parser("evaluate", help="evaluate a model with PyTorch and ONNX Runtime")
     eval_cmd.add_argument("--run-dir", type=Path, default=RUNS)
     seeds_cmd = sub.add_parser("seeds", help="evaluate runs of different seeds, mean and std")
@@ -449,7 +454,9 @@ def _download(args: argparse.Namespace) -> None:
 
 
 def _train(args: argparse.Namespace) -> None:
-    config = TrainConfig(epochs=args.epochs, seed=args.seed)
+    config = TrainConfig(
+        epochs=args.epochs, seed=args.seed, corruption_augmentation=args.corruption_augmentation
+    )
     train(load_split(args.data, "train"), load_split(args.data, "val"), args.run_dir, config)
 
 

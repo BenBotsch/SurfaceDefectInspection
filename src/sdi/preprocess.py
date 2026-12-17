@@ -38,11 +38,16 @@ def to_tensor(gray: Image) -> Tensor:
     return ((scaled - np.float32(MEAN)) / np.float32(STD))[np.newaxis, :, :]
 
 
-def augment(gray: Image, rng: np.random.Generator) -> Image:
+def augment(gray: Image, rng: np.random.Generator, *, corruptions: bool = False) -> Image:
     """Random flips and a mild brightness and contrast change for training.
 
     Flips keep the direction of scratches and rolled-in scale along the strip axes; rotations by
     90 degrees would not, so there are none.
+
+    With ``corruptions``, each of blur, Gaussian noise and JPEG compression is added with
+    probability :data:`CORRUPTION_PROBABILITY`, in the order of a camera: optics, sensor, codec.
+    The random draws for them come after all others, so without the flag the output for a given
+    generator state is the same as before the option existed.
     """
     if rng.random() < 0.5:
         gray = np.asarray(cv2.flip(gray, 1), dtype=np.uint8)
@@ -50,4 +55,30 @@ def augment(gray: Image, rng: np.random.Generator) -> Image:
         gray = np.asarray(cv2.flip(gray, 0), dtype=np.uint8)
     alpha = rng.uniform(0.85, 1.15)
     beta = rng.uniform(-15, 15)
-    return np.asarray(cv2.convertScaleAbs(gray, alpha=alpha, beta=beta), dtype=np.uint8)
+    gray = np.asarray(cv2.convertScaleAbs(gray, alpha=alpha, beta=beta), dtype=np.uint8)
+    return degrade(gray, rng) if corruptions else gray
+
+
+# Strengths of the training corruptions. They stay below the strongest levels of
+# ``sdi.robustness``, where the images are mostly unrecognisable even for a person.
+CORRUPTION_PROBABILITY = 0.3
+BLUR_SIGMA = (0.3, 1.5)
+NOISE_SIGMA = (1.0, 10.0)
+JPEG_QUALITY = (40, 95)
+
+
+def degrade(gray: Image, rng: np.random.Generator) -> Image:
+    """Blur, noise and JPEG compression, each applied with probability 0.3."""
+    if rng.random() < CORRUPTION_PROBABILITY:
+        sigma = rng.uniform(*BLUR_SIGMA)
+        gray = np.asarray(cv2.GaussianBlur(gray, (0, 0), sigma), dtype=np.uint8)
+    if rng.random() < CORRUPTION_PROBABILITY:
+        noisy = gray + rng.normal(0, rng.uniform(*NOISE_SIGMA), gray.shape)
+        gray = np.clip(np.rint(noisy), 0, 255).astype(np.uint8)
+    if rng.random() < CORRUPTION_PROBABILITY:
+        quality = int(rng.integers(JPEG_QUALITY[0], JPEG_QUALITY[1] + 1))
+        ok, encoded = cv2.imencode(".jpg", gray, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            raise ValueError("JPEG encoding failed")
+        gray = np.asarray(cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE), dtype=np.uint8)
+    return gray
