@@ -1,4 +1,8 @@
+<div align="center">
+
 # Surface Defect Inspection
+
+**Steel surface defects, classified the same way in PyTorch, ONNX Runtime and C++.**
 
 [![CI](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml/badge.svg)](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab)
@@ -6,7 +10,15 @@
 ![ONNX opset 13](https://img.shields.io/badge/ONNX-opset%2013-005ced)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-The case study with context and results is on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/projects/surface-defect-inspection/).
+[Results](#results-at-a-glance) · [Pipeline](#pipeline) · [Quick start](#quick-start) ·
+[Limits](#what-these-numbers-do-and-do-not-say) · [Model card](MODEL_CARD.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/samples-dark.webp">
+  <img alt="Three test images for each of the six NEU-DET classes: crazing, inclusion, patches, pitted surface, rolled-in scale and scratches" src="docs/figures/samples.webp">
+</picture>
+
+</div>
 
 Classifies hot-rolled steel surface defects on the NEU surface defect database (NEU-DET) into six
 classes, from a classical HOG + linear SVM baseline to a fine-tuned ResNet18. The model is exported
@@ -15,10 +27,7 @@ built on OpenCV DNN, which has its own preprocessing and a parity test against P
 of the model, a robustness study and a latency benchmark show what changes on the way from a
 notebook result to an inspection station.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/samples-dark.webp">
-  <img alt="Three test images for each of the six NEU-DET classes: crazing, inclusion, patches, pitted surface, rolled-in scale and scratches" src="docs/figures/samples.webp">
-</picture>
+The case study with context and results is on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/projects/surface-defect-inspection/).
 
 ## Results at a glance
 
@@ -35,7 +44,7 @@ split was read only for these numbers.
 Latency is the median for one image at batch size 1, including preprocessing, on a desktop Intel
 CPU (Comet Lake, 6 threads). The PyTorch figure is for the same model in eager mode. Every number
 in this README comes from a file in [results/](results/), and every figure from an `sdi` command
-(see [Run it](#run-it)).
+(see [Quick start](#quick-start)).
 
 ## Pipeline
 
@@ -48,6 +57,58 @@ flowchart LR
     onnx --> ort["ONNX Runtime FP32"]
     onnx --> int8["Static INT8<br/>quantisation"] --> ortq["ONNX Runtime INT8"]
     onnx --> cpp["C++ classifier<br/>OpenCV DNN"]
+```
+
+## Quick start
+
+Needs [uv](https://docs.astral.sh/uv/). On Windows the CUDA 12.6 build of PyTorch is installed, on
+Linux the CPU build.
+
+```text
+uv sync
+uv run sdi download        # NEU-DET at a pinned revision, every image checked against its SHA-256
+uv run sdi baseline        # HOG + linear SVM -> results/baseline.{json,md}
+uv run sdi train           # ResNet18 with corruption augmentation (--no-corruption-augmentation to switch off)
+                           # -> runs/model.pt, runs/history.json, runs/config.json
+uv run sdi evaluate        # PyTorch and ONNX Runtime on the test split -> results/
+uv run sdi export          # runs/model.onnx for the C++ classifier
+uv run pytest              # unit tests, ONNX parity, a training smoke test on synthetic images
+uv run pre-commit install  # ruff, clang-format and figkit check before every commit
+```
+
+The multi-seed table, the figures and the studies above:
+
+```text
+uv run sdi train --seed 1 --run-dir runs/seed1
+uv run sdi train --seed 2 --run-dir runs/seed2
+uv run sdi seeds runs runs/seed1 runs/seed2    # -> results/seeds.{json,md}, results/seeds/
+uv run sdi figures                             # -> docs/figures/, light and dark, SVG/WebP + PNG
+uv run sdi gradcam                             # -> docs/figures/gradcam.webp
+uv run figkit check docs/figures docs/figures/page  # pairs, transparency and file sizes
+uv run sdi robustness                          # -> results/robustness.{json,md}, figure
+uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
+uv run sdi report --check                      # results/*.md still match results/*.json
+```
+
+The C++ classifier needs CMake and OpenCV 4 with the DNN module (`libopencv-dev` on Ubuntu 24.04):
+
+```text
+uv run sdi parity-fixture /tmp/fixture
+cmake -S cpp -B build -DSDI_FIXTURE=/tmp/fixture
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+build/sdi-classify runs/model.onnx image.jpg ...
+build/sdi-classify --bench 200 runs/model.onnx image.jpg
+```
+
+Or in a container, exactly as in CI, and with the benchmark row of the table above:
+
+```text
+docker build -t sdi-cpp -f cpp/Dockerfile .
+docker run --rm -v "$PWD/runs:/runs:ro" -v "$PWD/data:/data:ro" sdi-cpp \
+    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/test/crazing_101.jpg \
+    > results/benchmark_cpp.json
+uv run sdi benchmark
 ```
 
 ## Results
@@ -159,58 +220,6 @@ resists the corruptions it was trained on but loses accuracy under motion blur, 
 low contrast, and the INT8 copy depends on the CPU it runs on. A deployment would need data from that
 line, augmentation that matches its conditions and a detection or segmentation model instead of a
 classifier.
-
-## Run it
-
-Needs [uv](https://docs.astral.sh/uv/). On Windows the CUDA 12.6 build of PyTorch is installed, on
-Linux the CPU build.
-
-```text
-uv sync
-uv run sdi download        # NEU-DET at a pinned revision, every image checked against its SHA-256
-uv run sdi baseline        # HOG + linear SVM -> results/baseline.{json,md}
-uv run sdi train           # ResNet18 with corruption augmentation (--no-corruption-augmentation to switch off)
-                           # -> runs/model.pt, runs/history.json, runs/config.json
-uv run sdi evaluate        # PyTorch and ONNX Runtime on the test split -> results/
-uv run sdi export          # runs/model.onnx for the C++ classifier
-uv run pytest              # unit tests, ONNX parity, a training smoke test on synthetic images
-uv run pre-commit install  # ruff, clang-format and figkit check before every commit
-```
-
-The multi-seed table, the figures and the studies above:
-
-```text
-uv run sdi train --seed 1 --run-dir runs/seed1
-uv run sdi train --seed 2 --run-dir runs/seed2
-uv run sdi seeds runs runs/seed1 runs/seed2    # -> results/seeds.{json,md}, results/seeds/
-uv run sdi figures                             # -> docs/figures/, light and dark, SVG/WebP + PNG
-uv run sdi gradcam                             # -> docs/figures/gradcam.webp
-uv run figkit check docs/figures docs/figures/page  # pairs, transparency and file sizes
-uv run sdi robustness                          # -> results/robustness.{json,md}, figure
-uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
-uv run sdi report --check                      # results/*.md still match results/*.json
-```
-
-The C++ classifier needs CMake and OpenCV 4 with the DNN module (`libopencv-dev` on Ubuntu 24.04):
-
-```text
-uv run sdi parity-fixture /tmp/fixture
-cmake -S cpp -B build -DSDI_FIXTURE=/tmp/fixture
-cmake --build build -j
-ctest --test-dir build --output-on-failure
-build/sdi-classify runs/model.onnx image.jpg ...
-build/sdi-classify --bench 200 runs/model.onnx image.jpg
-```
-
-Or in a container, exactly as in CI, and with the benchmark row of the table above:
-
-```text
-docker build -t sdi-cpp -f cpp/Dockerfile .
-docker run --rm -v "$PWD/runs:/runs:ro" -v "$PWD/data:/data:ro" sdi-cpp \
-    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/test/crazing_101.jpg \
-    > results/benchmark_cpp.json
-uv run sdi benchmark
-```
 
 ## Design
 

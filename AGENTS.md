@@ -13,7 +13,12 @@ The C++ job in `.github/workflows/ci.yml` shows how to build and run the parity 
 
 ## Rules
 
-- Work on `develop`. Ask before every push. `main` only receives releases.
+- Work directly on `develop`. Use a branch only as an exception, for a risky or long-running change
+  or for parallel work on the same files. Ask before every push. `main` only receives releases.
+- Write Conventional Commits in English. Never add a `Co-Authored-By` trailer or a tool signature.
+- After every implementation, let one review agent with fresh context check the change. Give it the
+  diff and the intent, but not your reasoning. Fix the confirmed findings and run the affected
+  checks again.
 - Never edit numbers in `results/`, `README.md` or `MODEL_CARD.md` by hand. They come from runs.
 - A change to preprocessing in Python needs the same change in `cpp/` and a passing parity test.
 - Keep a change to one purpose. Report other problems instead of fixing them on the way.
