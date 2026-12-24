@@ -254,6 +254,8 @@ def _figures(data: Path) -> None:
         for p in _predictions()
         if p["label"] != p["predicted"]
     ]
+    if not errors:
+        print("no misclassified test image, so no errors figure")
     robustness = json.loads((RESULTS / "robustness.json").read_text(encoding="utf-8"))
     # Photographs are WebP and PNG, charts SVG and PNG.
     jobs = {
@@ -261,8 +263,8 @@ def _figures(data: Path) -> None:
         "confusion": (figures.confusion_figure([baseline, resnet]), figures.CHART),
         "per_class_f1": (figures.per_class_figure(baseline, resnet), figures.CHART),
         "training": (figures.training_figure(histories), figures.CHART),
-        "errors": (figures.errors_figure(errors), figures.PHOTO),
-        "robustness": (figures.robustness_figure(robustness, columns=3), figures.CHART),
+        **({"errors": (figures.errors_figure(errors), figures.PHOTO)} if errors else {}),
+        "robustness": (figures.robustness_figure(robustness, columns=4), figures.CHART),
     }
     for name, (draw, outputs) in jobs.items():
         for path in figkit.render(FIGURES, name, draw, outputs):
@@ -399,7 +401,7 @@ def _robustness(data: Path, run_dir: Path) -> None:
     markdown = robustness_to_markdown(result)
     write_text(RESULTS / "robustness.md", markdown + "\n")
     print(markdown)
-    draw = figures.robustness_figure(result, columns=3)
+    draw = figures.robustness_figure(result, columns=4)
     for path in figkit.render(FIGURES, "robustness", draw, figures.CHART):
         print(f"wrote {path}")
     _write_page("robustness", draw)
@@ -418,6 +420,12 @@ def _parser() -> argparse.ArgumentParser:
     train_cmd.add_argument("--epochs", type=int, default=TrainConfig().epochs)
     train_cmd.add_argument("--seed", type=int, default=TrainConfig().seed)
     train_cmd.add_argument("--run-dir", type=Path, default=RUNS, help="output directory")
+    train_cmd.add_argument(
+        "--corruption-augmentation",
+        action=argparse.BooleanOptionalAction,
+        default=TrainConfig().corruption_augmentation,
+        help="also augment with blur, noise and JPEG compression (default: on)",
+    )
     eval_cmd = sub.add_parser("evaluate", help="evaluate a model with PyTorch and ONNX Runtime")
     eval_cmd.add_argument("--run-dir", type=Path, default=RUNS)
     seeds_cmd = sub.add_parser("seeds", help="evaluate runs of different seeds, mean and std")
@@ -449,7 +457,9 @@ def _download(args: argparse.Namespace) -> None:
 
 
 def _train(args: argparse.Namespace) -> None:
-    config = TrainConfig(epochs=args.epochs, seed=args.seed)
+    config = TrainConfig(
+        epochs=args.epochs, seed=args.seed, corruption_augmentation=args.corruption_augmentation
+    )
     train(load_split(args.data, "train"), load_split(args.data, "val"), args.run_dir, config)
 
 

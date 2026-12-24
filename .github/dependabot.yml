@@ -5,3 +5,13 @@ updates:
     target-branch: develop
     schedule:
       interval: monthly
+  - package-ecosystem: uv
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /cpp
+    target-branch: develop
+    schedule:
+      interval: monthly

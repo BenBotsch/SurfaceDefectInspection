@@ -1,11 +1,12 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
-from sdi.dataset import CLASSES, DatasetError, download, label_of, load_split
+from sdi.dataset import CLASSES, DatasetError, RemoteFile, download, label_of, load_split
 
 JPEG = b"\xff\xd8 not really a jpeg"
 
@@ -42,18 +43,33 @@ def test_missing_split_says_to_download(tmp_path: Path) -> None:
         load_split(tmp_path, "train")
 
 
-def fake_hub(content: dict[str, bytes], sha: dict[str, str] | None = None) -> httpx.Client:
-    """A Hub that lists ``content`` two entries per page and serves the files."""
+def blob_oid(content: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False).hexdigest()
+
+
+def fake_hub(
+    content: dict[str, bytes],
+    sha: dict[str, str] | None = None,
+    oid: dict[str, str | None] | None = None,
+) -> httpx.Client:
+    """A Hub that lists ``content`` two entries per page and serves the files.
+
+    Images are LFS files with a SHA-256; every file also has its Git blob hash, as on the Hub.
+    ``sha`` and ``oid`` override the listed checksums; an ``oid`` of None omits it.
+    """
     sha = sha or {
         p: hashlib.sha256(c).hexdigest() for p, c in content.items() if p.endswith(".jpg")
     }
+    oids = {p: blob_oid(c) for p, c in content.items()} | (oid or {})
 
     def handle(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if "/api/datasets/" in path:
             folder = path.split("/tree/")[1].split("/", 1)[1]
-            entries = [
-                {"type": "file", "path": p} | ({"lfs": {"oid": sha[p]}} if p in sha else {})
+            entries: list[dict[str, Any]] = [
+                {"type": "file", "path": p}
+                | ({"lfs": {"oid": sha[p]}} if p in sha else {})
+                | ({"oid": oids[p]} if oids[p] else {})
                 for p in content
                 if p.rsplit("/", 1)[0] == folder
             ]
@@ -91,3 +107,42 @@ def test_download_refuses_a_file_with_the_wrong_hash(tmp_path: Path) -> None:
     with pytest.raises(DatasetError, match="SHA-256"):
         download(tmp_path, fake_hub(content, {"images/train/crazing_1.jpg": "0" * 64}))
     assert not (tmp_path / "images/train/crazing_1.jpg").exists()
+
+
+def test_download_checks_files_without_lfs_hash_by_git_blob_hash(tmp_path: Path) -> None:
+    content = {"ImageSets/train.txt": b"crazing_1\n"}
+
+    with pytest.raises(DatasetError, match="blob hash"):
+        download(tmp_path, fake_hub(content, oid={"ImageSets/train.txt": "0" * 40}))
+    assert not (tmp_path / "ImageSets/train.txt").exists()
+
+
+def test_download_refuses_a_file_without_any_checksum(tmp_path: Path) -> None:
+    content = {"ImageSets/train.txt": b"crazing_1\n"}
+
+    with pytest.raises(DatasetError, match="no checksum"):
+        download(tmp_path, fake_hub(content, oid={"ImageSets/train.txt": None}))
+    assert not (tmp_path / "ImageSets/train.txt").exists()
+
+
+def test_download_replaces_a_truncated_split_list(tmp_path: Path) -> None:
+    content = {"ImageSets/train.txt": b"crazing_1\ncrazing_2\n"}
+    (tmp_path / "ImageSets").mkdir()
+    (tmp_path / "ImageSets/train.txt").write_bytes(b"crazing_1\n")
+
+    assert download(tmp_path, fake_hub(content)) == 1
+    assert (tmp_path / "ImageSets/train.txt").read_bytes() == content["ImageSets/train.txt"]
+    assert list(tmp_path.rglob("*.part")) == []
+
+
+def test_download_refuses_a_path_outside_the_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "data"
+    monkeypatch.setattr(
+        "sdi.dataset.remote_files", lambda _: iter([RemoteFile("../escape.jpg", None, "0" * 40)])
+    )
+
+    with pytest.raises(DatasetError, match="outside"):
+        download(root, fake_hub({}))
+    assert not (tmp_path / "escape.jpg").exists()

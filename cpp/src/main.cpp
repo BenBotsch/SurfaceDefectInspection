@@ -2,6 +2,7 @@
 // sdi-classify --bench N MODEL IMAGE: time N single-image inferences after a warm-up and print
 // the median and 95th percentile in milliseconds as JSON.
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +18,7 @@
 namespace {
 
 constexpr int kWarmup = 10;
+constexpr long kMaxIterations = 10'000'000;
 
 int usage(const char* program) {
   std::fprintf(stderr,
@@ -81,11 +83,14 @@ int main(int argc, char** argv) {
       if (argc != 5) {
         return usage(argv[0]);
       }
-      int iterations = std::atoi(argv[2]);
-      if (iterations < 1) {
+      char* end = nullptr;
+      errno = 0;
+      const long iterations = std::strtol(argv[2], &end, 10);
+      if (end == argv[2] || *end != '\0' || errno == ERANGE || iterations < 1 ||
+          iterations > kMaxIterations) {
         return usage(argv[0]);
       }
-      return bench(iterations, argv[3], argv[4]);
+      return bench(static_cast<int>(iterations), argv[3], argv[4]);
     }
     if (argc < 3) {
       return usage(argv[0]);

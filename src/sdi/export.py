@@ -88,9 +88,14 @@ def quantize_onnx(source: Path, target: Path, calibration: Sequence[Sample]) -> 
 
     Weights are quantised per channel to signed 8 bit, activations to unsigned 8 bit, in the QDQ
     format that ONNX Runtime fuses on the CPU. The softmax stays in float, so the output is still
-    a probability. Activation ranges come from the 99.999th percentile, which kept one more
-    validation image correct than min-max or entropy calibration (178 against 177 of 180).
-    Calibrate on training images only, so that the test split stays unseen.
+    a probability. Activation ranges come from the 99.999th percentile.
+
+    Weights use 7 bit (``reduce_range``). On x86 CPUs without VNNI, the unsigned-by-signed 8 bit
+    kernel saturates, and the INT8 model then lost most of its accuracy under a brightness shift:
+    on the validation split with an offset of 50 grey levels, 0.69 with 8 bit weights against 0.99
+    with 7 bit, which equals the float model, at the same latency. Calibrating on corrupted
+    images instead changed nothing. Calibrate on training images only, so that the test split
+    stays unseen.
     """
     if not calibration:
         raise ValueError("calibration needs at least one sample")
@@ -105,6 +110,7 @@ def quantize_onnx(source: Path, target: Path, calibration: Sequence[Sample]) -> 
             _Calibration(calibration),
             quant_format=QuantFormat.QDQ,
             per_channel=True,
+            reduce_range=True,
             weight_type=QuantType.QInt8,
             activation_type=QuantType.QUInt8,
             nodes_to_exclude=softmax,

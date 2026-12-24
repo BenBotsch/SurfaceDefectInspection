@@ -4,6 +4,14 @@ project(sdi_classify LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# -DSDI_SANITIZE=ON builds with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang).
+option(SDI_SANITIZE "build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(SDI_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer
+                      -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs dnn)
 
 add_library(sdi_classifier src/classifier.cpp)
@@ -24,4 +32,8 @@ if(SDI_FIXTURE)
   add_test(NAME bench COMMAND sdi-classify --bench 3 ${SDI_FIXTURE}/model.onnx
                                 ${SDI_FIXTURE}/image.png)
   set_tests_properties(bench PROPERTIES PASS_REGULAR_EXPRESSION "\"median_ms\": [0-9]")
+  # A count that is not a whole number must be refused, not read as its numeric prefix.
+  add_test(NAME bench_rejects_garbage
+           COMMAND sdi-classify --bench 3x ${SDI_FIXTURE}/model.onnx ${SDI_FIXTURE}/image.png)
+  set_tests_properties(bench_rejects_garbage PROPERTIES PASS_REGULAR_EXPRESSION "usage:")
 endif()

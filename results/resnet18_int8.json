@@ -1,21 +1,21 @@
 {
   "model": "ResNet18 (ONNX INT8)",
   "split": "test",
-  "accuracy": 0.9722222222222222,
-  "macro_f1": 0.9722131097746188,
+  "accuracy": 1.0,
+  "macro_f1": 1.0,
   "classes": [
     {
       "name": "crazing",
       "precision": 1.0,
-      "recall": 0.9666666666666667,
-      "f1": 0.9830508474576272,
+      "recall": 1.0,
+      "f1": 1.0,
       "support": 30
     },
     {
       "name": "inclusion",
-      "precision": 0.9333333333333333,
-      "recall": 0.9333333333333333,
-      "f1": 0.9333333333333333,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "support": 30
     },
     {
@@ -27,9 +27,9 @@
     },
     {
       "name": "pitted_surface",
-      "precision": 0.9375,
+      "precision": 1.0,
       "recall": 1.0,
-      "f1": 0.967741935483871,
+      "f1": 1.0,
       "support": 30
     },
     {
@@ -41,28 +41,28 @@
     },
     {
       "name": "scratches",
-      "precision": 0.9655172413793104,
-      "recall": 0.9333333333333333,
-      "f1": 0.9491525423728814,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
       "support": 30
     }
   ],
   "confusion": [
     [
-      29,
+      30,
       0,
       0,
-      1,
+      0,
       0,
       0
     ],
     [
       0,
-      28,
+      30,
       0,
-      1,
       0,
-      1
+      0,
+      0
     ],
     [
       0,
@@ -90,11 +90,11 @@
     ],
     [
       0,
-      2,
       0,
       0,
       0,
-      28
+      0,
+      30
     ]
   ]
 }

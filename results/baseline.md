@@ -1,5 +1,7 @@
 **HOG + linear SVM** on test: accuracy 0.644, macro F1 0.620
 
+95 % Wilson interval of the accuracy: 0.572 to 0.711, from 180 images.
+
 | Class | Precision | Recall | F1 | Images |
 | --- | ---: | ---: | ---: | ---: |
 | crazing | 0.520 | 0.433 | 0.473 | 30 |

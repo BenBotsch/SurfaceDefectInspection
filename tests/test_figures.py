@@ -3,6 +3,7 @@ from pathlib import Path
 
 import cv2
 import figkit
+import matplotlib
 import numpy as np
 import pytest
 from figkit.check import check
@@ -42,6 +43,10 @@ def _robustness(panels: int) -> dict[str, object]:
             for i in range(panels)
         ],
     }
+
+
+def test_figures_need_no_window_system() -> None:
+    assert matplotlib.get_backend().lower() == "agg"
 
 
 def test_every_figure_is_written_transparent_for_light_and_dark_pages(tmp_path: Path) -> None:

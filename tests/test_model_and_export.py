@@ -13,7 +13,7 @@ from sdi.export import OnnxClassifier, export_onnx, parity_fixture
 from sdi.metrics import evaluate, to_markdown
 from sdi.model import build_model
 from sdi.preprocess import MEAN, SIZE, STD, augment, to_tensor
-from sdi.train import TrainConfig, load, predict, train
+from sdi.train import ImageDataset, TrainConfig, load, predict, train
 
 
 def test_tensor_is_resized_and_normalised() -> None:
@@ -31,6 +31,33 @@ def test_augment_keeps_shape_and_type() -> None:
 
     assert out.shape == (200, 200)
     assert out.dtype == np.uint8
+
+
+def test_augment_without_corruptions_draws_exactly_four_numbers() -> None:
+    """Existing runs stay reproducible: the option adds no draws when it is off."""
+    image = np.arange(200 * 200, dtype=np.uint32).reshape(200, 200).astype(np.uint8)
+    used, reference = np.random.default_rng(3), np.random.default_rng(3)
+
+    augment(image, used)
+    reference.random(2)
+    reference.uniform(size=2)
+
+    assert used.random() == reference.random()
+
+
+def test_augment_with_corruptions_degrades_some_images_and_is_reproducible() -> None:
+    rng = np.random.default_rng(0)
+    image = rng.integers(30, 220, (200, 200), dtype=np.uint8)
+
+    plain = [augment(image, np.random.default_rng(s)) for s in range(40)]
+    degraded = [augment(image, np.random.default_rng(s), corruptions=True) for s in range(40)]
+    again = [augment(image, np.random.default_rng(s), corruptions=True) for s in range(40)]
+
+    assert all(d.shape == image.shape and d.dtype == np.uint8 for d in degraded)
+    changed = sum(not np.array_equal(p, d) for p, d in zip(plain, degraded, strict=True))
+    # Each image is degraded with probability 1 - 0.7**3 = 0.66.
+    assert 15 <= changed <= 38
+    assert all(np.array_equal(a, b) for a, b in zip(degraded, again, strict=True))
 
 
 def test_model_takes_one_channel_and_returns_one_score_per_class() -> None:
@@ -113,3 +140,16 @@ def test_report_counts_and_renders() -> None:
     assert report.confusion == ((1, 1), (0, 2))
     assert report.classes[0].recall == 0.5
     assert "| a | 1 | 1 |" in to_markdown(report)
+
+
+def test_corruption_augmentation_is_on_by_default_and_reaches_the_dataset(tmp_path: Path) -> None:
+    assert TrainConfig().corruption_augmentation is True
+    rng = np.random.default_rng(0)
+    path = tmp_path / "a.png"
+    cv2.imwrite(str(path), rng.integers(30, 220, (200, 200), dtype=np.uint8))
+    samples = [Sample(path, 0)] * 30
+
+    plain = ImageDataset(samples, np.random.default_rng(1))
+    degraded = ImageDataset(samples, np.random.default_rng(1), corruptions=True)
+
+    assert any(not torch.equal(plain[i][0], degraded[i][0]) for i in range(len(samples)))

@@ -19,6 +19,7 @@ from typing import Any
 
 import cv2
 import figkit
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
@@ -31,6 +32,10 @@ from matplotlib.ticker import MaxNLocator
 from sdi.dataset import CLASSES, Sample
 from sdi.metrics import Report, abbreviate
 from sdi.preprocess import read_gray
+
+# This module only writes files. figkit leaves the backend alone, and the default one on a desktop
+# opens a window per figure, which needs a working Tk.
+matplotlib.use("Agg")
 
 Draw = Callable[[Theme], Figure]
 
@@ -66,10 +71,14 @@ NAMES = {
         "Gaussian blur": "Gaußsche Unschärfe",
         "Brightness": "Helligkeit",
         "Contrast": "Kontrast",
+        "Motion blur": "Bewegungsunschärfe",
+        "Speckle noise": "Speckle",
         "sigma": "Sigma",
         "sigma (px)": "Sigma (px)",
         "offset": "Versatz",
         "factor": "Faktor",
+        "length (px)": "Länge",
+        "exponent": "Exponent",
         "quality": "Qualität",
     },
 }
@@ -553,8 +562,8 @@ def robustness_figure(data: dict[str, Any], columns: int | None = None) -> Draw:
             ax.set_ylim(0, 1.03)
             ax.yaxis.grid(True)
             ax.set_axisbelow(True)
-        for row in grid:
-            row[0].set_ylabel(text("robustness.accuracy"))
+        # One label for all rows keeps the SVG of the many panels below the size budget.
+        figure.supylabel(text("robustness.accuracy"), fontsize=plt.rcParams["axes.labelsize"])
         first = axes[0]
         first.text(
             0,
