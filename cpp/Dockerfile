@@ -1,5 +1,5 @@
 # Build and test the C++ classifier as CI does: docker build -f cpp/Dockerfile .
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential cmake libopencv-dev curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
