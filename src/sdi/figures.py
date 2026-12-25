@@ -12,6 +12,7 @@ give the title, subtitle and alt text of each language for ``figures.json``.
 """
 
 import math
+import textwrap
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,7 +95,7 @@ TEXT: dict[str, dict[str, str]] = {
         "true class, columns the predicted one.",
         "confusion.alt": "Two row-normalised confusion matrices for the six classes: {baseline} "
         "with accuracy {baseline_accuracy} and many entries off the diagonal, {model} with "
-        "accuracy {accuracy} and {errors} images off the diagonal.",
+        "accuracy {accuracy} and {errors} of {total} images off the diagonal.",
         "per_class.title": "{model} gains most on {top}",
         "per_class.subtitle": "F1 per class on the test split, largest gain on top.",
         "per_class.chart": "Per-class F1",
@@ -117,8 +118,11 @@ TEXT: dict[str, dict[str, str]] = {
         "cleaned release KeenForgeAI/NEU-DET-corrected, CC BY 4.0. Downsized, Grad-CAM overlays "
         "added.",
         "gradcam.alt": "{images} test images from NEU-DET, each above the same image with its "
-        "Grad-CAM map: one correctly classified image per class with its probability and the "
-        "{wrong} misclassified images with their true and predicted class.",
+        "Grad-CAM map: one correctly classified image per class with its probability, and "
+        "every misclassified one ({wrong}) with its true and predicted class.",
+        "gradcam.alt_all_correct": "{images} test images from NEU-DET, each above the same image "
+        "with its Grad-CAM map: one correctly classified image per class with its probability. "
+        "The model misclassifies no test image.",
         "robustness.accuracy": "test accuracy",
         "robustness.chance": "chance",
         "robustness.title": "Under corruption, {model} falls from {clean} to as low as {low}",
@@ -138,7 +142,7 @@ TEXT: dict[str, dict[str, str]] = {
         "sind die wahre Klasse, Spalten die vorhergesagte.",
         "confusion.alt": "Zwei zeilennormierte Konfusionsmatrizen für die sechs Klassen: "
         "{baseline} mit Accuracy {baseline_accuracy} und vielen Einträgen neben der Diagonale, "
-        "{model} mit Accuracy {accuracy} und {errors} Bildern neben der Diagonale.",
+        "{model} mit Accuracy {accuracy} und {errors} von {total} Bildern neben der Diagonale.",
         "per_class.title": "Das {model} gewinnt am meisten bei {top}",
         "per_class.subtitle": "F1 je Klasse auf der Testaufteilung, der größte Gewinn oben.",
         "per_class.chart": "F1 je Klasse",
@@ -163,14 +167,17 @@ TEXT: dict[str, dict[str, str]] = {
         "Grad-CAM überlagert.",
         "gradcam.alt": "{images} Testbilder aus NEU-DET, jeweils über derselben Aufnahme mit "
         "ihrer Grad-CAM-Karte: je ein richtig erkanntes Bild pro Klasse mit seiner "
-        "Wahrscheinlichkeit und die {wrong} falsch erkannten Bilder mit wahrer und "
+        "Wahrscheinlichkeit und jedes falsch erkannte ({wrong}) mit wahrer und "
         "vorhergesagter Klasse.",
+        "gradcam.alt_all_correct": "{images} Testbilder aus NEU-DET, jeweils über derselben "
+        "Aufnahme mit ihrer Grad-CAM-Karte: je ein richtig erkanntes Bild pro Klasse mit seiner "
+        "Wahrscheinlichkeit. Das Modell erkennt kein Testbild falsch.",
         "robustness.accuracy": "Test-Accuracy",
         "robustness.chance": "Zufall",
         "robustness.title": "Unter Bildstörungen fällt das {model} von {clean} auf bis zu {low}",
         "robustness.subtitle": "Test-Accuracy über {levels} Stufen von {corruptions} "
         "Bildstörungen, die erste Stufe ist das unveränderte Bild.",
-        "robustness.alt": "{corruptions} Liniendiagramme, je eines für {names}, mit der "
+        "robustness.alt": "{corruptions} Liniendiagramme zu {names} mit der "
         "Test-Accuracy von {models} über {levels} Stufen. Jede Kurve endet tiefer, als sie "
         "beginnt, das {model} von {clean} auf bis zu {low}.",
     },
@@ -198,8 +205,13 @@ def _join(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
-def _captions(key: str, values: Callable[[], dict[str, object]]) -> dict[str, Caption]:
-    """Title, subtitle and alt text of ``key`` per language, ``values`` filled in each."""
+def _captions(
+    key: str, values: Callable[[], dict[str, object]], alt: str | None = None
+) -> dict[str, Caption]:
+    """Title, subtitle and alt text of ``key`` per language, ``values`` filled in each.
+
+    ``alt`` names another text than ``{key}.alt`` for the alt text.
+    """
     result = {}
     for code in LANGUAGES:
         with speaking(code):
@@ -207,7 +219,7 @@ def _captions(key: str, values: Callable[[], dict[str, object]]) -> dict[str, Ca
             result[code] = Caption(
                 title=text(f"{key}.title", **fill),
                 subtitle=text(f"{key}.subtitle", **fill),
-                alt=text(f"{key}.alt", **fill),
+                alt=text(alt or f"{key}.alt", **fill),
             )
     return result
 
@@ -424,13 +436,21 @@ def errors_figure(errors: Sequence[Prediction]) -> Draw:
     """The misclassified test images with their true and predicted classes."""
 
     def draw(theme: Theme) -> Figure:
-        figure, axes = plt.subplots(1, len(errors), figsize=(2.3 * len(errors), 2.8))
-        for ax, error in zip(np.atleast_1d(axes), errors, strict=True):
+        # Empty columns on both sides keep a few images in the middle of the fixed canvas.
+        margin = 1 if len(errors) < 3 else 0
+        columns = len(errors) + 2 * margin
+        figure, axes = plt.subplots(1, columns, figsize=(2.3 * columns, 2.8), squeeze=False)
+        for ax in axes[0]:
+            ax.set_axis_off()
+        for ax, error in zip(axes[0, margin : margin + len(errors)], errors, strict=True):
+            ax.set_axis_on()
             ax.imshow(read_gray(error.path), cmap="gray", vmin=0, vmax=255)
             _image_axes(ax)
             ax.set_title(error.path.stem, loc="center", fontsize=_SIZE["label"], color=theme.ink)
             ax.set_xlabel(
-                f"true  {error.label}\npredicted  {error.predicted} ({error.confidence:.0%})",
+                # As short as in gradcam_figure, or the labels of neighbouring images overlap.
+                f"{class_label(error.label)}\n"
+                f"→ {class_label(error.predicted)} ({error.confidence:.0%})",
                 fontsize=_SIZE["annotation"],
                 color=theme.secondary,
                 linespacing=1.5,
@@ -522,6 +542,12 @@ def gradcam_figure(explanations: Sequence[Explanation], columns: int | None = No
     return draw
 
 
+# Characters of a panel title that fit above one panel of robustness_figure.
+_PANEL_TITLE_WIDTH = 15
+# Where a single word that is longer than that breaks.
+_HYPHENATED = {"Bewegungsunschärfe": "Bewegungs- unschärfe"}
+
+
 def robustness_figure(data: dict[str, Any], columns: int | None = None) -> Draw:
     """Accuracy over corruption level, one panel per corruption, one line per model.
 
@@ -556,7 +582,10 @@ def robustness_figure(data: dict[str, Any], columns: int | None = None) -> Draw:
                     label=name(model),
                 )
             ax.axhline(1 / 6, color=theme.muted, linestyle=":", linewidth=1, zorder=0)
-            ax.set_title(name(panel["name"]), fontsize=_SIZE["label"] + 1)
+            # Long German names would run into the title of the next panel.
+            title = name(panel["name"])
+            title = textwrap.fill(_HYPHENATED.get(title, title), _PANEL_TITLE_WIDTH)
+            ax.set_title(title, fontsize=_SIZE["label"] + 1)
             ax.set_xticks(list(levels), [number(s, "g") for s in panel["strengths"]])
             ax.set_xlabel(name(panel["parameter"]))
             ax.set_ylim(0, 1.03)
@@ -660,7 +689,11 @@ def training_captions(histories: dict[int, list[dict[str, float]]]) -> dict[str,
 
 def gradcam_captions(images: int, wrong: int) -> dict[str, Caption]:
     """Texts of :func:`gradcam_figure` per language, for ``images`` of which ``wrong`` are wrong."""
-    return _captions("gradcam", lambda: {"images": images, "wrong": wrong})
+    return _captions(
+        "gradcam",
+        lambda: {"images": images, "wrong": wrong},
+        alt="gradcam.alt" if wrong else "gradcam.alt_all_correct",
+    )
 
 
 def robustness_captions(data: dict[str, Any], model: str = "ResNet18") -> dict[str, Caption]:

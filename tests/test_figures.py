@@ -121,11 +121,22 @@ def test_robustness_names_its_panels_and_models_in_german() -> None:
     ax, spare = figure.get_axes()[0], figure.get_axes()[4]
     legend = spare.get_legend()
 
-    assert ax.get_title(loc="left") == "Gaußsches Rauschen"
+    assert ax.get_title(loc="left") == "Gaußsches\nRauschen"  # wrapped, so it stays above its panel
     assert ax.get_xlabel() == "Versatz"
     assert [t.get_text() for t in ax.get_xticklabels()] == ["0", "0,5"]
     assert legend is not None
     assert [t.get_text() for t in legend.get_texts()] == ["ResNet18", "HOG + lineare SVM"]
+
+
+def test_german_panel_titles_of_the_study_break_between_words_or_at_a_hyphen() -> None:
+    data = json.loads(Path("results/robustness.json").read_text(encoding="utf-8"))
+
+    with speaking("de"), figkit.styled(figkit.LIGHT):
+        figure = figures.robustness_figure(data, columns=4)(figkit.LIGHT)
+
+    titles = [ax.get_title(loc="left") for ax in figure.get_axes()]
+    assert "Bewegungs-\nunschärfe" in titles
+    assert max(len(line) for title in titles for line in title.splitlines()) <= 15
 
 
 def test_gradcam_writes_the_column_texts_in_the_language_drawn(tmp_path: Path) -> None:
@@ -138,6 +149,15 @@ def test_gradcam_writes_the_column_texts_in_the_language_drawn(tmp_path: Path) -
         assert wrong.title() == "falsch erkannt"
         assert wrong.caption() == "Crazing\n→ Rolled-in Scale"
     assert (right.title(), wrong.title()) == ("pitted surface", "misclassified")
+
+
+def test_gradcam_alt_text_names_errors_only_if_there_are_any() -> None:
+    assert "every misclassified one (2)" in figures.gradcam_captions(8, 2)["en"].alt
+
+    without = figures.gradcam_captions(6, 0)
+
+    assert "misclassifies no test image" in without["en"].alt
+    assert "kein Testbild falsch" in without["de"].alt
 
 
 def test_every_text_exists_in_each_language() -> None:
@@ -185,3 +205,17 @@ def test_page_figures_come_per_language_with_their_texts_in_a_manifest(
     assert "Testbildern" in entries["confusion"]["title"]["de"]
     assert all(entries["training"]["alt"][code] for code in figures.LANGUAGES)
     assert check(tmp_path) == []
+
+
+def test_labels_of_neighbouring_errors_do_not_overlap(tmp_path: Path) -> None:
+    error = figures.Prediction(_image(tmp_path), "crazing", "pitted_surface", 0.98)
+
+    with figkit.styled(figkit.LIGHT):
+        figure = figures.errors_figure([error] * 2)(figkit.LIGHT)
+        figure.canvas.draw()
+        boxes = [
+            ax.xaxis.label.get_window_extent() for ax in figure.axes if ax.xaxis.label.get_text()
+        ]
+
+    assert len(boxes) == 2
+    assert boxes[0].x1 < boxes[1].x0

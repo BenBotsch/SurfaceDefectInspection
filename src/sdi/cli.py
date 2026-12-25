@@ -12,7 +12,14 @@ import torch
 
 from sdi.baseline import HogSvm
 from sdi.benchmark import Row, Timing, benchmark_to_markdown, time_call
-from sdi.dataset import CLASSES, download, load_split
+from sdi.dataset import (
+    CLASSES,
+    SPLIT_LISTS,
+    SPLITS,
+    download,
+    load_release_split,
+    load_split,
+)
 from sdi.export import (
     OnnxClassifier,
     calibration_samples,
@@ -27,6 +34,15 @@ from sdi.metrics import (
     seeds_to_markdown,
     summarize_seeds,
     to_markdown,
+)
+from sdi.overlap import (
+    GRAIN_THRESHOLD,
+    MAX_HELD_OUT_GROUP,
+    MIN_OVERLAP,
+    PAIR_LIST,
+    read_pairs,
+    split_to_markdown,
+    split_without_overlap,
 )
 from sdi.preprocess import Image, read_gray, to_tensor
 from sdi.robustness import evaluate_robustness, robustness_to_markdown
@@ -72,6 +88,8 @@ def render(data: dict[str, Any]) -> str | None:
         return benchmark_to_markdown(data["benchmark"], data["note"])
     if "robustness" in data:
         return robustness_to_markdown(data)
+    if "split" in data:
+        return split_to_markdown(data)
     return None
 
 
@@ -96,6 +114,42 @@ def report(check: bool) -> int:
                 write_text(target, markdown + "\n")
                 print(f"wrote {target}")
     return stale
+
+
+def _split(data: Path, check: bool) -> None:
+    pairs = read_pairs()
+    release = {s: load_release_split(data, s) for s in SPLITS}
+    result = split_without_overlap(release, pairs, 0, _device())
+    note = (
+        f"Two images overlap if their grain correlates with at least {GRAIN_THRESHOLD} at some "
+        f"quarter turn and some shift that leaves at least {MIN_OVERLAP:.0%} of the image in "
+        f"common, or if they are one of the {len(pairs)} pairs in `{PAIR_LIST.name}`, which were "
+        "found by eye. Groups join images that overlap directly or through others, also across "
+        "classes, and each group is in one split. Groups above "
+        f"{MAX_HELD_OUT_GROUP} images always go to training. A group with images of two classes "
+        "counts in both rows. The last column is the split of the dataset release, which this "
+        "project no longer uses."
+    )
+    summary = {"split": result.rows, "note": note, "overlap_groups": result.groups}
+    files = {SPLIT_LISTS / f"{s}.txt": "\n".join(result.names[s]) + "\n" for s in SPLITS}
+    if check:
+        stale = [
+            path.name
+            for path, text in files.items()
+            if not path.is_file() or path.read_text(encoding="utf-8") != text
+        ]
+        path = RESULTS / "split.json"
+        if not path.is_file() or json.loads(path.read_text(encoding="utf-8")) != summary:
+            stale.append(path.name)
+        if stale:
+            raise SystemExit(f"{', '.join(stale)} differ from the images; run `sdi split`")
+        print("the split matches the images")
+        return
+    for path, text in files.items():
+        write_text(path, text)
+    _write_json("split", summary)
+    write_text(RESULTS / "split.md", split_to_markdown(summary) + "\n")
+    print(split_to_markdown(summary))
 
 
 def _baseline(data: Path) -> None:
@@ -244,9 +298,10 @@ def _figures(data: Path) -> None:
     test = load_split(data, "test")
     baseline, resnet = _load_report("baseline"), _load_report("resnet18")
     histories = _histories()
+    paths = {s.path.name: s.path for s in test}
     errors = [
         figures.Prediction(
-            data / "images" / "test" / p["image"],
+            paths[p["image"]],
             p["label"],
             p["predicted"],
             max(p["probabilities"]),
@@ -296,7 +351,9 @@ def _gradcam(data: Path, run_dir: Path) -> None:
                 cam=grad_cam(model, tensor, CLASSES.index(p["predicted"])),
             )
         )
-    draw = figures.gradcam_figure(explanations, columns=5)
+    # One image per class fits into a single row, more would make the images too small.
+    columns = len(CLASSES) if len(explanations) <= len(CLASSES) else 5
+    draw = figures.gradcam_figure(explanations, columns=columns)
     for path in figkit.render(FIGURES, "gradcam", draw, figures.PHOTO):
         print(f"wrote {path}")
     _write_page("gradcam", draw, (figures.PHOTO[0],))
@@ -415,6 +472,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--data", type=Path, default=DATA, help="dataset directory")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("download", help="download NEU-DET at the pinned revision and verify it")
+    split_cmd = sub.add_parser(
+        "split", help="split the images again, with overlapping ones in the same split"
+    )
+    split_cmd.add_argument("--check", action="store_true", help="fail if the lists would change")
     sub.add_parser("baseline", help="train HOG + linear SVM and evaluate it on the test split")
     train_cmd = sub.add_parser("train", help="fine-tune ResNet18, best epoch by validation F1")
     train_cmd.add_argument("--epochs", type=int, default=TrainConfig().epochs)
@@ -471,6 +532,7 @@ def _report(args: argparse.Namespace) -> None:
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], object]] = {
     "download": _download,
+    "split": lambda a: _split(a.data, a.check),
     "baseline": lambda a: _baseline(a.data),
     "train": _train,
     "evaluate": lambda a: _evaluate(a.data, a.run_dir),

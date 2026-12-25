@@ -10,7 +10,7 @@
 ![ONNX opset 13](https://img.shields.io/badge/ONNX-opset%2013-005ced)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Results](#results-at-a-glance) · [Pipeline](#pipeline) · [Quick start](#quick-start) ·
+[Results](#results-at-a-glance) · [Data split](#data-split) · [Quick start](#quick-start) ·
 [Limits](#what-these-numbers-do-and-do-not-say) · [Model card](MODEL_CARD.md)
 
 <picture>
@@ -31,15 +31,20 @@ The case study with context and results is on [my portfolio](https://portfolio.b
 
 ## Results at a glance
 
-Test split of 180 images (30 per class). Each model was chosen by validation macro F1, and the test
-split was read only for these numbers.
+Test split of 180 images (30 per class). Each model was chosen by validation macro F1. Many NEU-DET
+images show the same place on the strip, so this project uses [its own split](#data-split), which
+keeps all images with a detected overlap together.
 
 | Model | Test accuracy | Macro F1 | Model size | CPU latency |
 | --- | ---: | ---: | ---: | ---: |
-| HOG + linear SVM | 0.644 | 0.620 | n/a | n/a |
-| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 | 44.8 MB | 21.6 ms |
-| ResNet18 seed 0, ONNX Runtime FP32 | 1.000 | 1.000 | 44.7 MB | 9.4 ms |
-| ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 | 11.3 MB | 4.8 ms |
+| HOG + linear SVM | 0.611 | 0.599 | n/a | n/a |
+| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 | 44.8 MB | 424.7 ms |
+| ResNet18 seed 0, ONNX Runtime FP32 | 1.000 | 1.000 | 44.7 MB | 25.6 ms |
+| ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 | 11.3 MB | 14.4 ms |
+
+The latencies in this README were measured while other programs used all CPU cores, so they are far
+too high and will be replaced. On a quiet machine the same network took 21.6 ms in PyTorch, 9.4 ms in
+ONNX Runtime and 4.8 ms as INT8 (`results/benchmark.md` at commit `9079c89`).
 
 Latency is the median for one image at batch size 1, including preprocessing, on a desktop Intel
 CPU (Comet Lake, 6 threads). The PyTorch figure is for the same model in eager mode. Every number
@@ -50,7 +55,8 @@ in this README comes from a file in [results/](results/), and every figure from 
 
 ```mermaid
 flowchart LR
-    data["NEU-DET<br/>pinned revision,<br/>SHA-256 checked"] --> pre["Preprocessing<br/>grey, 224 x 224"]
+    data["NEU-DET<br/>pinned revision,<br/>SHA-256 checked"] --> split["Split without<br/>overlapping images"]
+    split --> pre["Preprocessing<br/>grey, 224 x 224"]
     pre --> svm["HOG + linear SVM"]
     pre --> resnet["ResNet18<br/>fine-tuned"]
     resnet --> onnx["ONNX<br/>opset 13"]
@@ -67,6 +73,7 @@ Linux the CPU build.
 ```text
 uv sync
 uv run sdi download        # NEU-DET at a pinned revision, every image checked against its SHA-256
+uv run sdi split --check   # src/sdi/splits/ still matches the images, slow without a GPU
 uv run sdi baseline        # HOG + linear SVM -> results/baseline.{json,md}
 uv run sdi train           # ResNet18 with corruption augmentation (--no-corruption-augmentation to switch off)
                            # -> runs/model.pt, runs/history.json, runs/config.json
@@ -106,52 +113,76 @@ Or in a container, exactly as in CI, and with the benchmark row of the table abo
 ```text
 docker build -t sdi-cpp -f cpp/Dockerfile .
 docker run --rm -v "$PWD/runs:/runs:ro" -v "$PWD/data:/data:ro" sdi-cpp \
-    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/test/crazing_101.jpg \
+    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/train/inclusion_259.jpg \
     > results/benchmark_cpp.json
 uv run sdi benchmark
 ```
 
+## Data split
+
+The release of the dataset comes with a random split. Many of its images are shifted crops of the
+same strip, though, and some appear again turned by a multiple of 90 degrees or under another class.
+In that split 153 of the 180 test images show a place that is also in a training or validation
+image, so its test accuracy partly rewards remembering.
+
+`sdi split` compares all images, also across classes, at every shift and quarter turn by their
+grain. Another 24 pairs that this comparison misses, most of them dark or smooth images, were found
+by eye and are listed in `src/sdi/splits/pairs.txt`. Overlapping images are joined into groups, 527
+for the 1797 images, and each group goes into one split as a whole. The 13 groups above 13 images,
+583 images together, always go to training, so that one strip cannot dominate a held-out class. The
+lists are in `src/sdi/splits/`, the counts per class in [results/split.md](results/split.md).
+
+All numbers in this README are from the new split, unless a sentence names the split of the release.
+There the ResNet18 had reached the same 0.996 ± 0.006 over the three seeds and the baseline 0.644
+(`results/` at commit `9079c89`). Both scores of the ResNet18 are at the ceiling, so they cannot
+show how much the overlap had helped it.
+
 ## Results
 
-The confusion matrices show where the two models differ. The baseline mixes up the three texture
-classes crazing, patches and pitted surface, which HOG describes badly. The ResNet18 of seed 0
-makes no error on the test split, and the seed with the lowest accuracy (seed 2) makes two.
+The confusion matrices show where the two models differ. The baseline recognises only 10 of 30
+patches and 14 of 30 pitted surfaces, which HOG describes badly. The ResNet18 makes no error on the
+test split with seeds 0 and 1 and two with seed 2, which takes a pitted surface and a scratch for
+inclusions. No error among 180 images does not mean that the model is perfect. The Wilson interval
+still reaches down to 0.979.
 
-<p><strong>ResNet18 misclassifies 0 of 180 test images, the baseline 64.</strong> Row-normalised confusion matrices on the test split, rows are the true class, columns the predicted one.</p>
+<p><strong>ResNet18 misclassifies 0 of 180 test images, the baseline 70.</strong> Row-normalised confusion matrices on the test split, rows are the true class, columns the predicted one.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/confusion.en-dark.svg">
-  <img src="docs/figures/page/confusion.en.svg" alt="Two row-normalised confusion matrices for the six classes: HOG + linear SVM with accuracy 0.644 and many entries off the diagonal, ResNet18 with accuracy 1.000 and 0 images off the diagonal.">
+  <img src="docs/figures/page/confusion.en.svg" alt="Two row-normalised confusion matrices for the six classes: HOG + linear SVM with accuracy 0.611 and many entries off the diagonal, ResNet18 with accuracy 1.000 and 0 of 180 images off the diagonal.">
 </picture>
 
-<p><strong>ResNet18 gains most on pitted surface.</strong> F1 per class on the test split, largest gain on top.</p>
+<p><strong>ResNet18 gains most on patches.</strong> F1 per class on the test split, largest gain on top.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/per_class_f1.en-dark.svg">
-  <img src="docs/figures/page/per_class_f1.en.svg" alt="Dumbbell chart of the F1 per class. HOG + linear SVM ranges from 0.42 for pitted surface to 0.84 for scratches, ResNet18 from 1.00 to 1.00.">
+  <img src="docs/figures/page/per_class_f1.en.svg" alt="Dumbbell chart of the F1 per class. HOG + linear SVM ranges from 0.41 for patches to 0.82 for rolled-in scale, ResNet18 from 1.00 to 1.00.">
 </picture>
 
-Training is short. The validation F1 of all three seeds reaches 1.0 within six epochs, with a
-single dip afterwards in seed 0, and the first epoch with the best validation F1 is kept.
+Training is short. Seeds 0 and 2 first reach a validation F1 of 1.0 after epoch 6 and seed 1 after
+epoch 10. Later epochs vary between 0.972 and 1.0. The first epoch with the best validation F1 is
+kept, so the validation split no longer tells the later epochs apart. The seed-0 model of epoch 6 is
+the one behind the ONNX, INT8, Grad-CAM and robustness results.
 
-<p><strong>Every seed reaches its best validation F1 by epoch 6.</strong> Mean of 3 seeds as a line, lowest to highest seed as a band.</p>
+<p><strong>Every seed reaches its best validation F1 by epoch 10.</strong> Mean of 3 seeds as a line, lowest to highest seed as a band.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/training.en-dark.svg">
-  <img src="docs/figures/page/training.en.svg" alt="Two line charts over 15 epochs for 3 seeds: the training loss on a log scale falls from 0.24 to 0.0052, the validation macro F1 reaches 1.000.">
+  <img src="docs/figures/page/training.en.svg" alt="Two line charts over 15 epochs for 3 seeds: the training loss on a log scale falls from 0.23 to 0.0037, the validation macro F1 reaches 1.000.">
 </picture>
 
 ## What the model looks at
 
 Grad-CAM ([Selvaraju et al., 2017](https://arxiv.org/abs/1610.02391)) weights the activations of
 the last residual stage by the gradient of the class score. Brighter regions in the lower row
-raised the score of the predicted class. The figure shows one correctly classified test image
-per class, each with a probability of 1.00 at two digits. For crazing, inclusion, patches and
-scratches the map lies on the defect. For pitted surface it lies on the lower part of the pitted
-area, and for rolled-in scale it covers a wide region of the surface. The seed-0 model makes no test
-error, so there are no misclassified examples to inspect.
+raised the score of the predicted class. The figure shows one test image per class. The seed-0 model
+makes no error on the test split, so there is no misclassified image to show. For inclusion, pitted
+surface, rolled-in scale and scratches the brightest region lies on or next to a part of the defect,
+for scratches only on the left line. For patches it covers the upper left spot and the bright
+surface around it, but hardly the large one below. For crazing it marks one side of a pattern that
+fills the whole image.
 
 <p><strong>Where ResNet18 looks.</strong> Images: NEU surface defect database (K. Song and Y. Yan, 2013), cleaned release KeenForgeAI/NEU-DET-corrected, CC BY 4.0. Downsized, Grad-CAM overlays added.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/gradcam.en-dark.webp">
-  <img src="docs/figures/page/gradcam.en.webp" alt="6 test images from NEU-DET, each above the same image with its Grad-CAM map: one correctly classified image per class with its probability and the 0 misclassified images with their true and predicted class.">
+  <img src="docs/figures/page/gradcam.en.webp" alt="6 test images from NEU-DET, each above the same image with its Grad-CAM map: one correctly classified image per class with its probability. The model misclassifies no test image.">
 </picture>
 
 ## Robustness
@@ -162,71 +193,88 @@ augmentation also applies (blur, noise and JPEG; see [Design](#design)), and mot
 noise and a gamma change, which training never sees. Level 0 is the clean image, and the noise is
 seeded, so every model sees the same corrupted images.
 
-<p><strong>Under corruption, ResNet18 falls from 1.000 to as low as 0.356.</strong> Test accuracy over 5 levels of 8 corruptions, the first level is the unchanged image.</p>
+<p><strong>Under corruption, ResNet18 falls from 1.000 to as low as 0.383.</strong> Test accuracy over 5 levels of 8 corruptions, the first level is the unchanged image.</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page/robustness.en-dark.svg">
-  <img src="docs/figures/page/robustness.en.svg" alt="8 line charts, one each for Gaussian noise, Gaussian blur, brightness, contrast, JPEG, motion blur, speckle noise and gamma, with the test accuracy of HOG + linear SVM, ResNet18 and ResNet18 INT8 over 5 levels. Every curve ends lower than it starts, ResNet18 from 1.000 to as low as 0.356.">
+  <img src="docs/figures/page/robustness.en.svg" alt="8 line charts, one each for Gaussian noise, Gaussian blur, brightness, contrast, JPEG, motion blur, speckle noise and gamma, with the test accuracy of HOG + linear SVM, ResNet18 and ResNet18 INT8 over 5 levels. Every curve ends lower than it starts, ResNet18 from 1.000 to as low as 0.383.">
 </picture>
 
-The ResNet18 holds up well against the corruptions it was trained on: noise of 10 grey levels,
-a blur of 1 pixel and JPEG at quality 25 leave its accuracy at 1.000, 0.994 and 1.000. It still
-falls under strong corruption: 0.694 at a noise of 30 grey levels, 0.667 at a brightness offset of
-100 and 0.356 at a contrast factor of 0.2. Of the three corruptions that training never sees,
-speckle noise and gamma cost little (0.894 at sigma 0.2, 0.861 at exponent 2.5), while motion blur
-does not transfer: 0.817 at a length of 5 pixels and 0.467 at 15. The INT8 model follows the float
-model within a few points under every corruption. Its earlier collapse on bright images (0.250 at
-an offset of 100) came from the 8-bit weights saturating the U8S8 kernel on CPUs without VNNI, not
-from the calibration images. Quantising the weights to 7 bits removed it, and the INT8 model now
-reaches 0.711 at that offset. Calibrating on corrupted images brought nothing in a trial on the
-validation split. The full table is in [results/robustness.md](results/robustness.md).
+The ResNet18 tolerates mild forms of the corruptions it was trained on: a blur of 1 pixel, JPEG at
+quality 25 and noise of 10 grey levels leave its accuracy at 0.994, 0.994 and 0.967. Strong
+corruption breaks it. It drops to 0.672 at a noise of 30 grey levels, to 0.550 at JPEG quality 5 and
+to 0.383 at a contrast factor of 0.2, which is no better than the baseline. A brightness offset of
+100 leaves 0.794. Of the three corruptions that training never sees, weak speckle noise and gamma
+cost some accuracy (0.972 at sigma 0.1, 0.917 at exponent 1.6), strong ones much more (0.683 at
+sigma 0.3 and at exponent 2.5). Motion blur leaves 0.811 at a length of 5 pixels and 0.539 at 15.
+The INT8 model stays within four points of the float model.
+
+These curves belong to the one training run of seed 0. Other runs may react differently to corrupted
+images, even with the same accuracy on clean ones.
+
+An earlier INT8 model collapsed on bright images, to 0.250 at an offset of 100 on the split of the
+release. The cause was not the calibration images but the 8-bit weights, which saturate the U8S8
+kernel on CPUs without VNNI. Quantising the weights to 7 bits removed it. The full table is in
+[results/robustness.md](results/robustness.md).
 
 ## Runtimes
 
-The same image through every runtime on the same machine, 200 timed calls after 20 warm-up calls.
+The same image through every runtime on the same machine, 200 timed calls after 20 warm-up calls (10
+for the C++ classifier). The latencies are from a busy machine and do not allow a comparison of the
+runtimes, see [Results at a glance](#results-at-a-glance).
 
 | Runtime | Device | Test accuracy | Model size | Median latency | p95 latency |
 | --- | --- | ---: | ---: | ---: | ---: |
-| PyTorch | Intel Core (Comet Lake), 6 threads | 1.000 | 44.8 MB | 21.61 ms | 29.53 ms |
-| PyTorch | NVIDIA Quadro RTX 4000 | 1.000 | 44.8 MB | 3.27 ms | 4.18 ms |
-| ONNX Runtime FP32 | Intel Core (Comet Lake), 6 threads | 1.000 | 44.7 MB | 9.40 ms | 12.14 ms |
-| ONNX Runtime INT8 | Intel Core (Comet Lake), 6 threads | 1.000 | 11.3 MB | 4.76 ms | 6.22 ms |
-| OpenCV DNN (C++) | same CPU, Docker on WSL2, 12 threads | n/a | 44.7 MB | 15.92 ms | 18.90 ms |
+| PyTorch | Intel Core (Comet Lake), 6 threads | 1.000 | 44.8 MB | 424.67 ms | 1525.09 ms |
+| PyTorch | NVIDIA Quadro RTX 4000 | 1.000 | 44.8 MB | 7.47 ms | 14.07 ms |
+| ONNX Runtime FP32 | Intel Core (Comet Lake), 6 threads | 1.000 | 44.7 MB | 25.65 ms | 66.62 ms |
+| ONNX Runtime INT8 | Intel Core (Comet Lake), 6 threads | 1.000 | 11.3 MB | 14.41 ms | 36.64 ms |
+| OpenCV DNN (C++) | same CPU, Docker on WSL2, 12 threads | n/a | 44.7 MB | 48.95 ms | 72.58 ms |
 
 INT8 quantisation is static, with per-channel 7-bit weights in the QDQ format, and calibrated on the
 first 20 training images of each class. Percentile calibration was chosen over min-max and entropy
-calibration on the validation split. The C++ classifier runs in a Linux container under WSL2 with
-the OpenCV 4.6 package of Ubuntu 24.04, so its time is only roughly comparable to the native
-Windows runs. It loads the FP32 model only, because the importer of OpenCV 4.6 DNN fails on the
-`DequantizeLinear` nodes of the quantised graph. The table is generated as
+calibration on the validation split of the release. The C++ classifier runs in a Linux container
+under WSL2 with the OpenCV 4.6 package of Ubuntu 24.04, so its time is only roughly comparable to
+the native Windows runs. It loads the FP32 model only, because the importer of OpenCV 4.6 DNN fails
+on the `DequantizeLinear` nodes of the quantised graph. The table is generated as
 [results/benchmark.md](results/benchmark.md).
 
-The pipeline does not measure the test accuracy of the C++ classifier, hence n/a. A separate script
-ran an earlier model, trained without corruption augmentation at commit `19773a8`, through the C++
-preprocessing on all 180 test images once: it predicted the same class as ONNX Runtime for every
-image, and no probability differed by more than 1.1e-6. That check was not repeated for the
-current model. The C++ row of the table is the latency measured then.
+The pipeline does not measure the test accuracy of the C++ classifier, hence n/a. A separate one-off
+run sent all 180 test images through the C++ preprocessing and the current model. It predicted the
+same class as ONNX Runtime for every image, and the probability of that class agreed to the four
+decimals that `sdi-classify` prints. This run has no file in `results/`.
 
 ## What these numbers do and do not say
 
-NEU-DET is close to saturated for classification. The validation F1 reaches 1.0 within six epochs,
-and one test image is worth 0.6 points of accuracy. The Wilson interval of each accuracy is in the
-header of its file in [results/](results/), and with 180 images it is wide enough that the models
-near 1.0 cannot be told apart. The differences between seeds are zero to two
-images and are not evidence that one run is better. The data is also easier than production
-inspection, because every image is a 200 x 200 crop that shows a single defect class. The baseline
-shows why learned features matter here. It does not show that the model would hold up on a
-different line, camera or defect mix. The robustness study points the same way. The model
-resists the corruptions it was trained on but loses accuracy under motion blur, strong noise and
-low contrast, and the INT8 copy depends on the CPU it runs on. A deployment would need data from that
-line, augmentation that matches its conditions and a detection or segmentation model instead of a
-classifier.
+NEU-DET is close to saturated for classification, also without overlapping images. One test image is
+worth 0.6 points of accuracy, and the seeds differ by at most two images, which is no evidence that
+one run is better. The Wilson interval of each accuracy is in the header of its file in
+[results/](results/). It treats the 180 images as independent, but they come from 67 groups of
+overlapping images, so the real uncertainty is larger.
+
+The split has limits of its own. It only recognises images that share an area. Two neighbouring
+sections of the same long scratch share none and can still be in different splits, and overlaps
+whose grain is lost in the JPEG compression can remain beyond the 24 pairs found by eye. The large
+groups are only in training, so validation and test show places with few crops, and the 30 validation
+images of scratches come from only 6 groups. The corruption
+augmentation, the 7-bit weights and the calibration method were also chosen earlier, with the split
+of the release. Its images are now spread over all three splits, so the new test split did not take
+part in choosing an epoch but is not untouched by these decisions.
+
+The data is also easier than production inspection, because every image is a 200 x 200 crop that
+shows a single defect class. The baseline shows why learned features matter here. It does not show
+that the model would hold up on a different line, camera or defect mix. The robustness study points
+the same way. The model tolerates mild corruption but loses accuracy under motion
+blur, strong noise and low contrast, and the INT8 copy depends on the CPU it runs on. A deployment
+would need data from that line, augmentation that matches its conditions and a detection or
+segmentation model instead of a classifier.
 
 ## Design
 
 - **Data.** The images come from the cleaned release
   [`KeenForgeAI/NEU-DET-corrected`](https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected),
-  which removes duplicate images and fixes a seeded, class-stratified 80/10/10 split. The
-  revision is pinned in `src/sdi/dataset.py`, so every run sees the same files.
+  which removes duplicate images. The revision is pinned in `src/sdi/dataset.py`, so every run sees
+  the same files. The [split](#data-split) is this project's own, with 1437 training images and 180
+  each for validation and test.
 - **Model.** ResNet18 with ImageNet weights. The images are greyscale, so the first convolution
   takes one channel, with its pretrained weights summed over the three colour channels. That
   gives a grey image the same response the RGB version would get.
@@ -234,7 +282,7 @@ classifier.
   90-degree rotations, because scratches and rolled-in scale follow the rolling direction. By
   default each image also gets Gaussian blur, noise and JPEG compression with a probability of 0.3
   each.
-- **Model selection** uses the validation split only. The test split is read once per evaluation.
+- **Model selection** uses the validation split only.
 - **ONNX.** Exported at opset 13 with a softmax head and a dynamic batch size. The exporter's
   `Identity` nodes are removed afterwards, because OpenCV 4.6 DNN (the Ubuntu 24.04 package)
   cannot import them. A test guards against that.
@@ -255,11 +303,12 @@ classifier.
 ## Layout
 
 ```text
-src/sdi/           dataset, preprocessing, baseline, model, training, metrics, ONNX export,
-                   INT8, Grad-CAM, robustness, benchmark, figures, CLI
+src/sdi/           dataset, split without overlap, preprocessing, baseline, model, training,
+                   metrics, ONNX export, INT8, Grad-CAM, robustness, benchmark, figures, CLI
+src/sdi/splits/    image names of the training, validation and test split
 tests/             pytest
 cpp/               C++ classifier with a benchmark mode, parity test, CMake, Dockerfile
-results/           metrics, predictions, per-seed results, robustness and benchmark tables
+results/           split, metrics, predictions, per-seed results, robustness and benchmark tables
 docs/figures/      README figures, light and dark, transparent for other web pages
 ```
 

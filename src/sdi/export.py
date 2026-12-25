@@ -92,10 +92,10 @@ def quantize_onnx(source: Path, target: Path, calibration: Sequence[Sample]) -> 
 
     Weights use 7 bit (``reduce_range``). On x86 CPUs without VNNI, the unsigned-by-signed 8 bit
     kernel saturates, and the INT8 model then lost most of its accuracy under a brightness shift:
-    on the validation split with an offset of 50 grey levels, 0.69 with 8 bit weights against 0.99
-    with 7 bit, which equals the float model, at the same latency. Calibrating on corrupted
-    images instead changed nothing. Calibrate on training images only, so that the test split
-    stays unseen.
+    on the validation split of the release with an offset of 50 grey levels, 0.69 with 8 bit weights
+    against 0.99 with 7 bit, which equals the float model, at the same latency. Calibrating on
+    corrupted images instead changed nothing. Calibrate on training images only, so that the test
+    split stays unseen.
     """
     if not calibration:
         raise ValueError("calibration needs at least one sample")

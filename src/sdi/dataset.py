@@ -1,15 +1,17 @@
 """NEU-DET steel surface images: download at a pinned revision, splits and labels.
 
 The images come from the NEU Surface Defect Database (Song and Yan, 2013) in the cleaned release
-``KeenForgeAI/NEU-DET-corrected``, which removes duplicates and adds a seeded, class-stratified
-80/10/10 split. The upstream data has no stated licence, so this repository does not ship it;
-:func:`download` fetches it and checks every file against the checksum the Hub lists for it: the
-SHA-256 for LFS files, the Git blob hash for the others.
+``KeenForgeAI/NEU-DET-corrected``, which removes duplicates. The release also has a split, but it
+puts overlapping crops of one strip into different splits. This package has its own lists in
+``splits/``, written by ``sdi split`` with overlapping images kept together. The upstream data has
+no stated licence, so this repository does not ship it; :func:`download` fetches it and checks
+every file against the checksum the Hub lists for it: the SHA-256 for LFS files, the Git blob hash
+for the others.
 """
 
 import hashlib
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -26,9 +28,11 @@ CLASSES = (
     "rolled-in_scale",
     "scratches",
 )
-SPLITS = ("train", "val", "test")
+# The versioned lists of this package, one image name per line.
+SPLIT_LISTS = Path(__file__).parent / "splits"
 
 Split = Literal["train", "val", "test"]
+SPLITS: tuple[Split, ...] = ("train", "val", "test")
 
 
 class DatasetError(Exception):
@@ -68,8 +72,26 @@ def label_of(name: str) -> int:
     raise DatasetError(f"no class in image name {name!r}")
 
 
-def load_split(root: Path, split: Split) -> list[Sample]:
+def load_split(root: Path, split: Split, lists: Path = SPLIT_LISTS) -> list[Sample]:
     """The samples of one split, in the order of its list file.
+
+    The images stay in the folders of the release, whose names follow the split of the release.
+
+    Raises:
+        DatasetError: If the list file or an image is missing, or the list is empty or names an
+            image twice.
+    """
+    listing = lists / f"{split}.txt"
+    if not listing.is_file():
+        raise DatasetError(f"{listing} is missing; run `sdi split` first")
+    names = listing.read_text(encoding="utf-8").split()
+    if not names or len(names) != len(set(names)):
+        raise DatasetError(f"{listing} is empty or names an image twice; run `sdi split` again")
+    return [_sample(root, name, SPLITS) for name in names]
+
+
+def load_release_split(root: Path, split: Split) -> list[Sample]:
+    """The samples of one split of the dataset release, which separates overlapping images.
 
     Raises:
         DatasetError: If the list file or an image is missing.
@@ -77,13 +99,15 @@ def load_split(root: Path, split: Split) -> list[Sample]:
     listing = root / "ImageSets" / f"{split}.txt"
     if not listing.is_file():
         raise DatasetError(f"{listing} is missing; run `sdi download` first")
-    samples = []
-    for name in listing.read_text(encoding="utf-8").split():
-        path = root / "images" / split / f"{name}.jpg"
-        if not path.is_file():
-            raise DatasetError(f"{path} is missing; run `sdi download` again")
-        samples.append(Sample(path, label_of(name)))
-    return samples
+    return [_sample(root, name, (split,)) for name in listing.read_text(encoding="utf-8").split()]
+
+
+def _sample(root: Path, name: str, folders: Sequence[str]) -> Sample:
+    for folder in folders:
+        path = root / "images" / folder / f"{name}.jpg"
+        if path.is_file():
+            return Sample(path, label_of(name))
+    raise DatasetError(f"{name}.jpg is missing in {root / 'images'}; run `sdi download`")
 
 
 def remote_files(client: httpx.Client) -> Iterator[RemoteFile]:

@@ -97,6 +97,6 @@
       30
     ]
   ],
-  "median_latency_ms": 9.44,
+  "median_latency_ms": 72.35,
   "latency_device": "ONNX Runtime CPU, batch 1, Intel64 Family 6 Model 165 Stepping 5, GenuineIntel"
 }

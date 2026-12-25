@@ -6,7 +6,15 @@ from typing import Any
 import httpx
 import pytest
 
-from sdi.dataset import CLASSES, DatasetError, RemoteFile, download, label_of, load_split
+from sdi.dataset import (
+    CLASSES,
+    DatasetError,
+    RemoteFile,
+    download,
+    label_of,
+    load_release_split,
+    load_split,
+)
 
 JPEG = b"\xff\xd8 not really a jpeg"
 
@@ -23,14 +31,14 @@ def test_unknown_names_are_an_error(name: str) -> None:
         label_of(name)
 
 
-def test_split_lists_images_in_file_order(tmp_path: Path) -> None:
+def test_release_split_lists_images_in_file_order(tmp_path: Path) -> None:
     (tmp_path / "ImageSets").mkdir()
     (tmp_path / "ImageSets" / "val.txt").write_text("scratches_2\ncrazing_1\n")
     (tmp_path / "images" / "val").mkdir(parents=True)
     for name in ("scratches_2", "crazing_1"):
         (tmp_path / "images" / "val" / f"{name}.jpg").write_bytes(JPEG)
 
-    samples = load_split(tmp_path, "val")
+    samples = load_release_split(tmp_path, "val")
 
     assert [(s.path.name, s.label) for s in samples] == [
         ("scratches_2.jpg", 5),
@@ -38,9 +46,42 @@ def test_split_lists_images_in_file_order(tmp_path: Path) -> None:
     ]
 
 
-def test_missing_split_says_to_download(tmp_path: Path) -> None:
+def test_missing_release_split_says_to_download(tmp_path: Path) -> None:
     with pytest.raises(DatasetError, match="sdi download"):
-        load_split(tmp_path, "train")
+        load_release_split(tmp_path, "train")
+
+
+def test_split_finds_images_in_the_folders_of_the_release(tmp_path: Path) -> None:
+    lists = tmp_path / "lists"
+    lists.mkdir()
+    (lists / "test.txt").write_text("scratches_2\ncrazing_1\n")
+    for folder, name in (("train", "scratches_2"), ("val", "crazing_1")):
+        (tmp_path / "images" / folder).mkdir(parents=True)
+        (tmp_path / "images" / folder / f"{name}.jpg").write_bytes(JPEG)
+
+    samples = load_split(tmp_path, "test", lists)
+
+    assert [(s.path.parent.name, s.path.name) for s in samples] == [
+        ("train", "scratches_2.jpg"),
+        ("val", "crazing_1.jpg"),
+    ]
+
+
+def test_missing_image_or_list_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "test.txt").write_text("crazing_1\n")
+
+    with pytest.raises(DatasetError, match="sdi download"):
+        load_split(tmp_path, "test", tmp_path)
+    with pytest.raises(DatasetError, match="sdi split"):
+        load_split(tmp_path, "val", tmp_path)
+
+
+@pytest.mark.parametrize("listing", ["", "crazing_1\ncrazing_1\n"])
+def test_empty_list_or_repeated_image_is_an_error(tmp_path: Path, listing: str) -> None:
+    (tmp_path / "test.txt").write_text(listing)
+
+    with pytest.raises(DatasetError, match="empty or names an image twice"):
+        load_split(tmp_path, "test", tmp_path)
 
 
 def blob_oid(content: bytes) -> str:
@@ -97,7 +138,7 @@ def test_download_follows_pages_and_skips_files_that_match(tmp_path: Path) -> No
 
     assert download(tmp_path, fake_hub(content)) == 4
     assert (tmp_path / "images/train/crazing_3.jpg").read_bytes() == b"3"
-    assert len(load_split(tmp_path, "train")) == 3
+    assert len(load_release_split(tmp_path, "train")) == 3
     assert download(tmp_path, fake_hub(content)) == 0
 
 

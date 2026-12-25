@@ -25,36 +25,45 @@ that an image shows no defect at all, because there is no such class.
 
 [`KeenForgeAI/NEU-DET-corrected`](https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected)
 at a pinned revision, a cleaned release of the NEU surface defect database (Song and Yan, 2013)
-without duplicate images. It has 200 x 200 greyscale images in six classes (crazing, inclusion,
-patches, pitted surface, rolled-in scale, scratches) and a seeded, class-stratified 80/10/10 split.
-The test split has 30 images per class. Training uses flips, a brightness and contrast change
-of up to 15 grey levels and 15 %, and with a probability of 0.3 each Gaussian blur, noise and JPEG
-compression.
+without duplicate images. It has 1797 greyscale images of 200 x 200 pixels in six classes (crazing,
+inclusion, patches, pitted surface, rolled-in scale, scratches).
+
+Many of the images show the same place on the strip, shifted or turned. In the split of the release
+153 of the 180 test images overlap a training or validation image. This model therefore uses a
+seeded split of its own, in which images with a detected overlap are always in the same part: 1437
+images for training and 30 per class each for validation and test. The 180 test images come from 67
+groups of overlapping images. Groups above 13 images, 583 images in total, are only in the training
+split. [results/split.md](results/split.md) has the counts per class.
+
+Training uses flips, a brightness and contrast change of up to 15 grey levels and 15 %, and with a
+probability of 0.3 each Gaussian blur, noise and JPEG compression.
 
 ## Evaluation
 
-The epoch with the best validation macro F1 is kept, and the test split is read only for
-evaluation. Numbers are for the 180 test images.
+The first epoch with the best validation macro F1 is kept. That is epoch 6 for seeds 0 and
+2 and epoch 10 for seed 1. Numbers are for the 180 test images.
 
 | Model | Test accuracy | Macro F1 |
 | --- | ---: | ---: |
-| HOG + linear SVM baseline | 0.644 | 0.620 |
+| HOG + linear SVM baseline | 0.611 | 0.599 |
 | ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 |
 | ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 |
 
-One test image is worth 0.6 points of accuracy, so the differences between seeds are zero to two
-images. The seed-0 model makes no error on the test split, and seed 2 makes two.
+One test image is worth 0.6 points of accuracy. Seeds 0 and 1 make no error on the test split,
+seed 2 takes a pitted surface and a scratch for inclusions, so the seeds cannot be ranked. The
+Wilson interval of an errorless run still reaches down to 0.979, and it treats the images as
+independent, which overlapping images are not.
 Per-class metrics, confusion matrices and predictions are in [results/](results/).
 
 ## Robustness
 
-The model resists the corruptions it was trained on: Gaussian noise of 10 grey levels, a blur of
-1 pixel and JPEG at quality 25 leave the float model at 1.000, 0.994 and 1.000. Strong corruption
-still costs accuracy: 0.694 at a noise of 30 grey levels, 0.667 at a brightness offset of 100 and
-0.356 at a contrast factor of 0.2. Motion blur, which training never sees, brings it to 0.817 at a
-length of 5 pixels and 0.467 at 15. The INT8 model follows the float model within a few points
-(0.711 at a brightness offset of 100). [results/robustness.md](results/robustness.md) has every
-level.
+The model tolerates mild forms of the corruptions it was trained on: a blur of 1 pixel, JPEG at
+quality 25 and Gaussian noise of 10 grey levels leave the float model at 0.994, 0.994 and 0.967.
+Strong corruption breaks it: 0.672 at a noise of 30 grey levels, 0.383 at a contrast factor of 0.2
+and 0.550 at JPEG quality 5. Motion blur, which training never sees, brings it to 0.811 at a length
+of 5 pixels and 0.539 at 15. The INT8 model stays within four points of the float model. The numbers
+are from seed 0 only, and other training runs may differ on corrupted images.
+[results/robustness.md](results/robustness.md) has every level.
 
 ## Limits
 
@@ -63,6 +72,11 @@ accuracy says nothing about another plant, camera or lighting. NEU-DET is close 
 the scores are likely higher than a production task would give. The INT8 model was calibrated on
 unmodified training images, and it should be recalibrated on images that represent the target
 conditions before it is used elsewhere. Its 7-bit weights avoid saturation on CPUs without VNNI.
+
+The split keeps images that are known to share an area in the same part. Neighbouring sections of
+the same long scratch can still be in different parts, and some overlaps may be undetected. The
+corruption augmentation, the 7-bit weights and the calibration method were chosen earlier with the
+split of the release, so the test images are not untouched by these decisions.
 
 ## Licence
 
