@@ -24,13 +24,16 @@ uv run python web/scripts/make_fixtures.py          # after a change to the prep
 uv run python web/scripts/make_fixtures.py --model  # after a new model, also the test split
 ```
 
+CI writes all reference values anew before the web tests, so a change in Python that the TypeScript
+does not follow fails there.
+
 With the test split written, `npm run e2e` also compares all of its images. That needs the dataset,
 so CI does not run it.
 
 ## Limits
 
 - Parity is checked for greyscale files. A colour JPEG is decoded by the browser, which can differ
-  slightly from `cv2.imread` in greyscale mode.
+  slightly from `cv2.imread` in greyscale mode. Images with transparency differ as well.
 - The first visit downloads about 26 MB of runtime and model.
 - WebAssembly runs single-threaded, because GitHub Pages sends no cross-origin isolation headers.
 

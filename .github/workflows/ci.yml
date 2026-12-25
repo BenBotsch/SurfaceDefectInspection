@@ -73,6 +73,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+        working-directory: .
       # The model is too large for git. It comes from a release, pinned by its checksum.
       - run: |
           mkdir -p public/model
@@ -81,6 +86,9 @@ jobs:
         env:
           MODEL_URL: https://github.com/BenBotsch/SurfaceDefectInspection/releases/download/model-int8-v1/model_int8.onnx
           MODEL_SHA256: 30faed40c1de8e847a8cb60d30233edf4f04bce0abdcb6c22db92ec84cf64e71
+      # Reference values from the current Python code, so TypeScript cannot fall behind unnoticed.
+      - run: uv run python web/scripts/make_fixtures.py --model
+        working-directory: .
       - run: npm ci
       - run: npm run lint
       - run: npm test

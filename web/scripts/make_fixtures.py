@@ -12,12 +12,11 @@ import json
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from sdi.dataset import CLASSES
 from sdi.export import OnnxClassifier
-from sdi.preprocess import SIZE, read_gray, to_tensor
+from sdi.preprocess import MEAN, SIZE, STD, read_gray, to_tensor
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
@@ -31,11 +30,12 @@ def _encode(array: np.ndarray) -> str:
 
 
 def write_preprocessing_fixtures() -> None:
-    """Inputs and OpenCV results per size, the normalised value of every grey level and classes."""
+    """Inputs and results per size, the normalised value of every grey level and the classes."""
     rng = np.random.default_rng(0)
     for width, height in SIZES:
         image = rng.integers(0, 256, (height, width), dtype=np.uint8)
-        resized = cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+        # Back to grey levels from the real preprocessing, so a change to it reaches the web tests.
+        resized = np.rint((to_tensor(image)[0] * STD + MEAN) * 255).astype(np.uint8)
         case = {"width": width, "height": height, "input": _encode(image)}
         case["resized"] = _encode(np.asarray(resized))
         (FIXTURES / f"resize-{width}x{height}.json").write_text(json.dumps(case) + "\n")

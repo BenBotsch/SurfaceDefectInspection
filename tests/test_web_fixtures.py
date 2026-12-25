@@ -1,14 +1,14 @@
 """The web demo is tested against files written from Python. They must not go stale.
 
 After a failure run ``uv run python web/scripts/make_fixtures.py`` and then ``npm test`` in
-``web/``, which fails until ``web/src/preprocess.ts`` follows the change.
+``web/``, which fails until ``web/src/preprocess.ts`` follows the change. CI also writes all
+reference values anew before the web tests, which covers reading the image files.
 """
 
 import base64
 import json
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 
@@ -33,7 +33,6 @@ def test_resize_fixture_matches_the_python_preprocessing(path: Path) -> None:
         json.loads((WEB / "tests" / "fixtures" / "levels.json").read_text()), np.float32
     )
 
-    np.testing.assert_array_equal(cv2.resize(image, (SIZE, SIZE)), resized)
     np.testing.assert_array_equal(to_tensor(image)[0], levels[resized])
 
 

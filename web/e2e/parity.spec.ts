@@ -55,6 +55,43 @@ test('a sample button shows six ranked classes', async ({ page }) => {
   await expect(page.locator('#results li').first()).toContainText('patches');
 });
 
+test('a slow decode does not replace a newer preview', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap.bind(window);
+    let calls = 0;
+    window.createImageBitmap = (async (...args: Parameters<typeof original>) => {
+      if (calls++ === 0) await new Promise((resolve) => setTimeout(resolve, 3000));
+      return original(...args);
+    }) as typeof original;
+  });
+  await page.goto('/');
+  await page.locator('#status').filter({ hasText: 'Model loaded' }).waitFor();
+  const large = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 500;
+    return canvas.toDataURL().split(',')[1]!;
+  });
+
+  await page.locator('#file').setInputFiles({
+    name: 'slow.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(large, 'base64'),
+  });
+  await page.getByRole('button', { name: 'Sample: patches' }).click();
+  await expect(page.locator('#results li')).toHaveCount(6);
+  await page.waitForTimeout(4000); // let the delayed decode finish
+
+  await expect(page.locator('#preview')).toHaveJSProperty('width', 200);
+});
+
+test('a missing model is reported as such', async ({ page }) => {
+  await page.route('**/model_int8.onnx', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample: patches' }).click();
+
+  await expect(page.locator('#status')).toHaveText('The model could not be loaded.');
+});
+
 test('a file that is no image is reported', async ({ page }) => {
   await page.goto('/');
 
@@ -67,7 +104,7 @@ test('a file that is no image is reported', async ({ page }) => {
 
 test('the whole test split agrees with Python', async ({ page }) => {
   const file = 'e2e/full-split/expected.json';
-  test.skip(!existsSync(file), 'needs the dataset, see scripts/make_fixtures.py --full');
+  test.skip(!existsSync(file), 'needs the dataset, see scripts/make_fixtures.py --model');
   test.setTimeout(600_000);
   const expected = load(file);
   await page.goto('/');

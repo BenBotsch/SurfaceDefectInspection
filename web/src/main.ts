@@ -1,4 +1,4 @@
-import { CLASSES, classify, loadModel } from './classify';
+import { CLASSES, classify, loadModel, ModelError } from './classify';
 import { toGray, type GrayImage } from './preprocess';
 import './style.css';
 
@@ -9,9 +9,12 @@ const status = element<HTMLParagraphElement>('status');
 const results = element<HTMLOListElement>('results');
 const samples = element<HTMLDivElement>('samples');
 
-async function decode(blob: Blob): Promise<GrayImage> {
+async function decode(blob: Blob): Promise<ImageBitmap> {
   // No colour management, so the pixel values stay the ones stored in the file.
-  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none' });
+  return createImageBitmap(blob, { colorSpaceConversion: 'none' });
+}
+
+function show(bitmap: ImageBitmap): GrayImage {
   preview.width = bitmap.width;
   preview.height = bitmap.height;
   const context = preview.getContext('2d', { willReadFrequently: true })!;
@@ -29,7 +32,9 @@ async function run(blob: Blob): Promise<void> {
   delete results.dataset.probabilities;
   preview.hidden = true;
   try {
-    const { probabilities, milliseconds } = await classify(await decode(blob));
+    const bitmap = await decode(blob);
+    if (request !== latest) return; // a slow decode must not overwrite a newer preview
+    const { probabilities, milliseconds } = await classify(show(bitmap));
     if (request !== latest) return; // a newer image was chosen meanwhile
     preview.hidden = false;
     const ranked = probabilities
@@ -51,7 +56,10 @@ async function run(blob: Blob): Promise<void> {
   } catch (error) {
     if (request !== latest) return;
     console.error(error);
-    status.textContent = 'This file could not be classified. Please choose an image.';
+    status.textContent =
+      error instanceof ModelError
+        ? 'The model could not be loaded.'
+        : 'This file could not be classified. Please choose an image.';
   }
 }
 
