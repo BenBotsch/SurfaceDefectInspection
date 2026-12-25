@@ -11,7 +11,7 @@ dependencies = [
     "onnx>=1.17",
     "onnxruntime>=1.20",
     # OpenCV 5 drops HOGDescriptor; 4.x also matches the C++ build on Ubuntu.
-    "opencv-python-headless>=4.10,<5",
+    "opencv-python-headless>=4.10,<6",
     "scikit-learn>=1.6",
     "torch>=2.7",
     "torchvision>=0.22",
