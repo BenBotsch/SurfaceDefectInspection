@@ -35,7 +35,8 @@ def to_tensor(gray: Image) -> Tensor:
     """Resize to ``SIZE`` x ``SIZE`` bilinearly and normalise to a 1 x H x W float tensor."""
     resized = cv2.resize(gray, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
     scaled = resized.astype(np.float32) / np.float32(255)
-    return ((scaled - np.float32(MEAN)) / np.float32(STD))[np.newaxis, :, :]
+    normalised = np.asarray((scaled - np.float32(MEAN)) / np.float32(STD), dtype=np.float32)
+    return normalised[np.newaxis, :, :]
 
 
 def augment(gray: Image, rng: np.random.Generator, *, corruptions: bool = False) -> Image:
