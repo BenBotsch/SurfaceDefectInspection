@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Surface Defect Demo</title>
+  </head>
+  <body>
+    <main>
+      <h1>Steel surface defects, classified in your browser</h1>
+      <p>
+        A fine-tuned ResNet18 (INT8, ONNX) from
+        <a href="https://github.com/BenBotsch/SurfaceDefectInspection">SurfaceDefectInspection</a>.
+        Your image never leaves your computer.
+      </p>
+      <div id="samples" aria-label="Sample images"></div>
+      <label>Or choose your own image <input id="file" type="file" accept="image/*" /></label>
+      <p id="status" role="status">Loading model ...</p>
+      <canvas id="preview" hidden></canvas>
+      <ol id="results"></ol>
+      <p class="note">
+        <strong>Limits.</strong> The model knows six defect classes of one dataset and nothing else.
+        It assigns one of them to any picture, also to a photo of a cat or to steel without a
+        defect. It is not an inspection system.
+      </p>
+      <p class="note">
+        Sample images: NEU surface defect database (K. Song and Y. Yan, 2013), cleaned release
+        <a href="https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected"
+          >KeenForgeAI/NEU-DET-corrected</a
+        >, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      </p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

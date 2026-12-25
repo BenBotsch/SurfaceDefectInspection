@@ -7,4 +7,10 @@ __pycache__/
 data/
 runs/
 build/
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+web/e2e/full-split/
+web/public/model/
 .vscode/

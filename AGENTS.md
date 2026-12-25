@@ -8,6 +8,7 @@
 - Check generated results: `uv run sdi report --check`
 - Check figures: `uv run figkit check docs/figures docs/figures/page`
 - All commit hooks: `uv run pre-commit run --all-files`
+- Browser demo, in `web/`: `npm ci && npm run lint && npm test && npm run build && npm run e2e`
 
 The C++ job in `.github/workflows/ci.yml` shows how to build and run the parity test.
 
@@ -20,7 +21,8 @@ The C++ job in `.github/workflows/ci.yml` shows how to build and run the parity 
   diff and the intent, but not your reasoning. Fix the confirmed findings and run the affected
   checks again.
 - Never edit numbers in `results/`, `README.md` or `MODEL_CARD.md` by hand. They come from runs.
-- A change to preprocessing in Python needs the same change in `cpp/` and a passing parity test.
+- A change to preprocessing in Python needs the same change in `cpp/` and a passing parity test,
+  and the same change in `web/src/preprocess.ts` with new fixtures (`web/scripts/make_fixtures.py`).
 - Keep a change to one purpose. Report other problems instead of fixing them on the way.
 - Report the commands you ran with their results. Name every check you skipped.
 - Never weaken or delete a test or a tolerance to make it pass.
