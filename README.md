@@ -243,6 +243,17 @@ run sent all 180 test images through the C++ preprocessing and the current model
 same class as ONNX Runtime for every image, and the probability of that class agreed to the four
 decimals that `sdi-classify` prints. This run has no file in `results/`.
 
+## Browser demo
+
+[The demo](https://benbotsch.github.io/SurfaceDefectInspection/) runs the INT8 model in the browser
+with `onnxruntime-web`, so an image never leaves the computer. A canvas resizes differently from
+OpenCV, so [web/src/preprocess.ts](web/src/preprocess.ts) repeats OpenCV's fixed-point resize. CI
+checks it byte by byte against `cv2.resize`, compares the probabilities of six sample images with
+ONNX Runtime in Python and fails when the Python preprocessing changes without the fixtures.
+
+The demo knows the six classes only. It assigns one of them to any picture, also to steel without a
+defect. Parity is checked for greyscale files. See [web/README.md](web/README.md) to run it.
+
 ## What these numbers do and do not say
 
 NEU-DET is close to saturated for classification, also without overlapping images. One test image is
@@ -310,6 +321,7 @@ tests/             pytest
 cpp/               C++ classifier with a benchmark mode, parity test, CMake, Dockerfile
 results/           split, metrics, predictions, per-seed results, robustness and benchmark tables
 docs/figures/      README figures, light and dark, transparent for other web pages
+web/               browser demo in TypeScript with onnxruntime-web
 ```
 
 [MODEL_CARD.md](MODEL_CARD.md) summarises intended use, data, metrics and limits of the model.
@@ -319,7 +331,7 @@ docs/figures/      README figures, light and dark, transparent for other web pag
 - Detection with the bounding boxes that NEU-DET provides, which matches real inspection better
   than whole-image classification.
 - Augmentation against motion blur, which the current augmentation does not transfer to.
-- An interactive demo and a GitHub release that ships the ONNX models.
+- A GitHub release that ships the FP32 ONNX model too.
 
 ## Data licence and citation
 

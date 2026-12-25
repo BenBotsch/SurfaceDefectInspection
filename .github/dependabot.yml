@@ -15,6 +15,11 @@ updates:
     ignore:
       - dependency-name: torch
       - dependency-name: torchvision
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: develop
+    schedule:
+      interval: monthly
   - package-ecosystem: docker
     directory: /cpp
     target-branch: develop
