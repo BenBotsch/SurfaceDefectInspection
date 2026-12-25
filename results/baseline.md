@@ -1,23 +1,23 @@
-**HOG + linear SVM** on test: accuracy 0.644, macro F1 0.620
+**HOG + linear SVM** on test: accuracy 0.611, macro F1 0.599
 
-95 % Wilson interval of the accuracy: 0.572 to 0.711, from 180 images.
+95 % Wilson interval of the accuracy: 0.538 to 0.679, from 180 images.
 
 | Class | Precision | Recall | F1 | Images |
 | --- | ---: | ---: | ---: | ---: |
-| crazing | 0.520 | 0.433 | 0.473 | 30 |
-| inclusion | 0.632 | 0.800 | 0.706 | 30 |
-| patches | 0.571 | 0.400 | 0.471 | 30 |
-| pitted_surface | 0.556 | 0.333 | 0.417 | 30 |
-| rolled-in_scale | 0.682 | 1.000 | 0.811 | 30 |
-| scratches | 0.794 | 0.900 | 0.844 | 30 |
+| crazing | 0.545 | 0.600 | 0.571 | 30 |
+| inclusion | 0.550 | 0.733 | 0.629 | 30 |
+| patches | 0.526 | 0.333 | 0.408 | 30 |
+| pitted_surface | 0.609 | 0.467 | 0.528 | 30 |
+| rolled-in_scale | 0.737 | 0.933 | 0.824 | 30 |
+| scratches | 0.667 | 0.600 | 0.632 | 30 |
 
 Confusion matrix, rows true, columns predicted:
 
 | | Cr | In | Pa | PS | RS | Sc |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cr | 13 | 0 | 6 | 3 | 8 | 0 |
-| In | 1 | 24 | 1 | 1 | 1 | 2 |
-| Pa | 5 | 3 | 12 | 4 | 2 | 4 |
-| PS | 6 | 9 | 1 | 10 | 3 | 1 |
-| RS | 0 | 0 | 0 | 0 | 30 | 0 |
-| Sc | 0 | 2 | 1 | 0 | 0 | 27 |
+| Cr | 18 | 0 | 5 | 4 | 3 | 0 |
+| In | 0 | 22 | 0 | 3 | 0 | 5 |
+| Pa | 8 | 4 | 10 | 1 | 4 | 3 |
+| PS | 5 | 6 | 4 | 14 | 0 | 1 |
+| RS | 2 | 0 | 0 | 0 | 28 | 0 |
+| Sc | 0 | 8 | 0 | 1 | 3 | 18 |
