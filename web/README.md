@@ -43,3 +43,7 @@ NEU surface defect database (K. Song and Y. Yan, 2013), cleaned release
 [`KeenForgeAI/NEU-DET-corrected`](https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the data licence in the
 [project README](../README.md).
+
+`public/preview.png` is the image for shared links, a 1200 x 630 screenshot of the demo after a
+click on the first sample. It contains these images, so it carries their credit in the picture
+and is not covered by the MIT licence of the code.
