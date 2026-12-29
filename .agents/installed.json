@@ -1,0 +1,21 @@
+{
+  "version": "0.3.0",
+  "modules": [
+    "core",
+    "review",
+    "skills",
+    "roles",
+    "guard"
+  ],
+  "files": {
+    ".agents/hooks/guard.py": "3fb45257cc49768e1dab687ed1cf69a6ea980c5f56191451ec77c49f71f7bc67",
+    ".agents/roles/implementer.md": "0fcbcc664508ef61d4df44fc653209131e3377cfc51731336c554c2431fc30bb",
+    ".agents/roles/reviewer.md": "c232249964517017ca35a892e536d2238b2bbcd23220b11aaa436d6d90f8e0cd",
+    ".agents/roles/scout.md": "f8eac74a3d2546e11969a2dc4563a9a6a4201cf8b6bbc386a79afa78b7c677ee",
+    ".agents/ruff.toml": "4069559fec28682d24b51af42f1ced0c44dfe40fcc314b59b44bd7de4232415e",
+    ".agents/skills/handoff/SKILL.md": "291022c70678bcc82980ef3c78eacae9ce6afa8be40835d09cfd7434cb42daeb",
+    ".agents/skills/plan-change/SKILL.md": "f6a336f5fd4bfa6877d370bd22bb674842b420cee43f759aa9fcfd97dfa68209",
+    ".agents/skills/review-change/SKILL.md": "b7d9934d5d8fdab3a47ca55df47af4eebc4a4a3fb867278e607953dea21d0687",
+    ".agents/skills/verify-change/SKILL.md": "315550ddfa7970d5e6e6568a2b5f66e9b0b910aedbfcd9948f1a76889dc0ac09"
+  }
+}
