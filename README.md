@@ -4,18 +4,21 @@
 
 **Steel surface defects, classified the same way in PyTorch, ONNX Runtime and C++.**
 
-[![CI](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml/badge.svg)](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml)
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab)
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599c)
-![ONNX opset 13](https://img.shields.io/badge/ONNX-opset%2013-005ced)
+[![CI](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BenBotsch/SurfaceDefectInspection/actions/workflows/ci.yml)
+[![Model](https://img.shields.io/github/v/tag/BenBotsch/SurfaceDefectInspection?label=model)](https://github.com/BenBotsch/SurfaceDefectInspection/releases)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab?logo=python&logoColor=white)
+![PyTorch 2](https://img.shields.io/badge/PyTorch-2-ee4c2c?logo=pytorch&logoColor=white)
+![ONNX opset 13](https://img.shields.io/badge/ONNX-opset%2013-005ced?logo=onnx&logoColor=white)
+![C++ 17](https://img.shields.io/badge/C%2B%2B-17-00599c?logo=cplusplus&logoColor=white)
+![OpenCV DNN](https://img.shields.io/badge/OpenCV-DNN-5c3ee8?logo=opencv&logoColor=white)
+![TensorRT FP16](https://img.shields.io/badge/TensorRT-FP16-76b900?logo=nvidia&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Results](#results-at-a-glance) · [Data split](#data-split) · [Quick start](#quick-start) ·
-[Limits](#what-these-numbers-do-and-do-not-say) · [Model card](MODEL_CARD.md)
+[Live demo](https://benbotsch.github.io/SurfaceDefectInspection/) · [Case study](https://portfolio.bennybotsch.workers.dev/en/projects/surface-defect-inspection/) · [Model card](MODEL_CARD.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/samples-dark.webp">
-  <img alt="Three test images for each of the six NEU-DET classes: crazing, inclusion, patches, pitted surface, rolled-in scale and scratches" src="docs/figures/samples.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
+  <img src="docs/readme/banner.svg" alt="Five steps: split without overlapping images, train ResNet18 and an FCOS detector, export to ONNX, INT8 and TensorRT, run in Python, C++ and the browser, verify parity and robustness.">
 </picture>
 
 </div>
@@ -30,7 +33,39 @@ and runs in PyTorch, ONNX Runtime and TensorRT.
 
 The case study with context and results is on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/projects/surface-defect-inspection/).
 
-## Results at a glance
+## Contents
+
+- [Overview](#overview)
+  - [Results at a glance](#results-at-a-glance)
+- [How it works](#how-it-works)
+  - [Data split](#data-split) · [Design](#design)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Train and evaluate](#train-and-evaluate) ·
+    [Seeds, figures and studies](#seeds-figures-and-studies) · [Detector](#detector) ·
+    [C++ classifier](#c-classifier) · [Browser demo](#browser-demo)
+- [Results](#results)
+  - [Classification](#classification) · [Detection](#detection) ·
+    [What the model looks at](#what-the-model-looks-at) · [Robustness](#robustness) ·
+    [Runtimes](#runtimes)
+- [Limits](#limits)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [Roadmap](#roadmap)
+- [Data and citation](#data-and-citation)
+- [License](#license)
+
+## Overview
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/samples-dark.webp">
+  <img alt="Three test images for each of the six NEU-DET classes: crazing, inclusion, patches, pitted surface, rolled-in scale and scratches" src="docs/figures/samples.webp">
+</picture>
+
+Three test images for each of the six classes: crazing, inclusion, patches, pitted surface,
+rolled-in scale and scratches.
+
+### Results at a glance
 
 Test split of 180 images (30 per class). Each model was chosen by validation macro F1. Many NEU-DET
 images show the same place on the strip, so this project uses [its own split](#data-split), which
@@ -46,9 +81,9 @@ keeps all images with a detected overlap together.
 Latency is the median for one image at batch size 1, including preprocessing, on a desktop Intel
 CPU (Comet Lake, 6 threads). The PyTorch figure is for the same model in eager mode. Every number
 in this README comes from a file in [results/](results/), and every figure from an `sdi` command
-(see [Quick start](#quick-start)).
+(see [Usage](#usage)).
 
-## Pipeline
+## How it works
 
 ```mermaid
 flowchart LR
@@ -62,71 +97,7 @@ flowchart LR
     onnx --> cpp["C++ classifier<br/>OpenCV DNN"]
 ```
 
-## Quick start
-
-Needs [uv](https://docs.astral.sh/uv/). On Windows the CUDA 12.6 build of PyTorch is installed, on
-Linux the CPU build.
-
-```text
-uv sync
-uv run sdi download        # NEU-DET at a pinned revision, every image checked against its SHA-256
-uv run sdi split --check   # src/sdi/splits/ still matches the images, slow without a GPU
-uv run sdi baseline        # HOG + linear SVM -> results/baseline.{json,md}
-uv run sdi train           # ResNet18 with corruption augmentation (--no-corruption-augmentation to switch off)
-                           # -> runs/model.pt, runs/history.json, runs/config.json
-uv run sdi evaluate        # PyTorch and ONNX Runtime on the test split -> results/
-uv run sdi export          # runs/model.onnx for the C++ classifier
-uv run pytest              # unit tests, ONNX parity, a training smoke test on synthetic images
-uv run pre-commit install  # ruff, clang-format and figkit check before every commit
-```
-
-The multi-seed table, the figures and the studies above:
-
-```text
-uv run sdi train --seed 1 --run-dir runs/seed1
-uv run sdi train --seed 2 --run-dir runs/seed2
-uv run sdi seeds runs runs/seed1 runs/seed2    # -> results/seeds.{json,md}, results/seeds/
-uv run sdi figures                             # -> docs/figures/, light and dark, SVG/WebP + PNG
-uv run sdi gradcam                             # -> docs/figures/gradcam.webp
-uv run figkit check docs/figures docs/figures/page  # pairs, transparency and file sizes
-uv run sdi robustness                          # -> results/robustness.{json,md}, figure
-uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
-uv run sdi report --check                      # results/*.md still match results/*.json
-```
-
-The detector. TensorRT is an extra group and needs Windows and a CUDA GPU:
-
-```text
-uv sync --group tensorrt
-uv run sdi detect-train                        # -> runs/detector
-uv run sdi detect-train --seed 1 --run-dir runs/detector1
-uv run sdi detect-train --seed 2 --run-dir runs/detector2
-uv run sdi detect-evaluate runs/detector runs/detector1 runs/detector2  # -> results/detection.{json,md}
-uv run sdi detect-benchmark                    # -> results/detection_benchmark.{json,md}
-```
-
-The C++ classifier needs CMake and OpenCV 4 with the DNN module (`libopencv-dev` on Ubuntu 24.04):
-
-```text
-uv run sdi parity-fixture /tmp/fixture
-cmake -S cpp -B build -DSDI_FIXTURE=/tmp/fixture
-cmake --build build -j
-ctest --test-dir build --output-on-failure
-build/sdi-classify runs/model.onnx image.jpg ...
-build/sdi-classify --bench 200 runs/model.onnx image.jpg
-```
-
-Or in a container, exactly as in CI, and with the benchmark row of the table above:
-
-```text
-docker build -t sdi-cpp -f cpp/Dockerfile .
-docker run --rm -v "$PWD/runs:/runs:ro" -v "$PWD/data:/data:ro" sdi-cpp \
-    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/train/inclusion_259.jpg \
-    > results/benchmark_cpp.json
-uv run sdi benchmark
-```
-
-## Data split
+### Data split
 
 The release of the dataset comes with a random split. Many of its images are shifted crops of the
 same strip, though, and some appear again turned by a multiple of 90 degrees or under another class.
@@ -145,7 +116,130 @@ There the ResNet18 had reached the same 0.996 ± 0.006 over the three seeds and 
 (`results/` at commit `9079c89`). Both scores of the ResNet18 are at the ceiling, so they cannot
 show how much the overlap had helped it.
 
+### Design
+
+- **Data.** The images come from the cleaned release
+  [`KeenForgeAI/NEU-DET-corrected`](https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected),
+  which removes duplicate images. The revision is pinned in `src/sdi/dataset.py`, so every run sees
+  the same files. The [split](#data-split) is this project's own, with 1437 training images and 180
+  each for validation and test.
+- **Model.** ResNet18 with ImageNet weights. The images are greyscale, so the first convolution
+  takes one channel, with its pretrained weights summed over the three colour channels. That
+  gives a grey image the same response the RGB version would get.
+- **Augmentation.** Horizontal and vertical flips plus a mild brightness and contrast change. No
+  90-degree rotations, because scratches and rolled-in scale follow the rolling direction. By
+  default each image also gets Gaussian blur, noise and JPEG compression with a probability of 0.3
+  each.
+- **Model selection** uses the validation split only.
+- **ONNX.** Exported at opset 13 with a softmax head and a dynamic batch size. The exporter's
+  `Identity` nodes are removed afterwards, because OpenCV 4.6 DNN (the Ubuntu 24.04 package)
+  cannot import them. A test guards against that.
+- **Parity.** `src/sdi/preprocess.py` and `cpp/src/classifier.cpp` implement the same resize and
+  normalisation. `sdi parity-fixture` writes an untrained model, a synthetic image and the
+  probabilities Python computes, so the C++ test needs neither the dataset nor a trained model.
+  The C++ probabilities match ONNX Runtime to within 7.5e-8, and the test fails above 1e-5. It
+  also checks itself: six plausible porting errors (nearest or area interpolation, the red channel
+  constants, no normalisation, swapped axes, resizing in float) must each exceed the tolerance.
+  The earlier tolerance of 1e-4 let resizing in float pass at 5.4e-5.
+- **INT8.** The softmax stays in float, so the quantised model still returns probabilities. The
+  weights use 7 bits, because 8-bit weights saturate the U8S8 kernel on CPUs without VNNI.
+  Calibration never reads the test split.
+- **Reproducible reports.** Results are written as JSON first. `sdi report` renders the Markdown
+  tables from the JSON, and CI fails when the two disagree. Figures are rendered for light and dark
+  pages from the same files.
+
+## Installation
+
+You need Git and [uv](https://docs.astral.sh/uv/). On Windows the CUDA 12.6 build of PyTorch is
+installed, on Linux the CPU build.
+
+```sh
+git clone https://github.com/BenBotsch/SurfaceDefectInspection.git
+cd SurfaceDefectInspection
+uv sync
+uv run sdi download        # NEU-DET at a pinned revision, every image checked against its SHA-256
+```
+
+Two parts need more:
+
+| Part | Requirement |
+| --- | --- |
+| TensorRT | Windows, a CUDA GPU and `uv sync --group tensorrt` |
+| C++ classifier | CMake and OpenCV 4 with the DNN module (`libopencv-dev` on Ubuntu 24.04), or Docker |
+
+## Usage
+
+### Train and evaluate
+
+```sh
+uv run sdi split --check   # src/sdi/splits/ still matches the images, slow without a GPU
+uv run sdi baseline        # HOG + linear SVM -> results/baseline.{json,md}
+uv run sdi train           # ResNet18 with corruption augmentation (--no-corruption-augmentation to switch off)
+                           # -> runs/model.pt, runs/history.json, runs/config.json
+uv run sdi evaluate        # PyTorch and ONNX Runtime on the test split -> results/
+uv run sdi export          # runs/model.onnx for the C++ classifier
+```
+
+### Seeds, figures and studies
+
+```text
+uv run sdi train --seed 1 --run-dir runs/seed1
+uv run sdi train --seed 2 --run-dir runs/seed2
+uv run sdi seeds runs runs/seed1 runs/seed2    # -> results/seeds.{json,md}, results/seeds/
+uv run sdi figures                             # -> docs/figures/, light and dark, SVG/WebP + PNG
+uv run sdi gradcam                             # -> docs/figures/gradcam.webp
+uv run figkit check docs/figures docs/figures/page  # pairs, transparency and file sizes
+uv run sdi robustness                          # -> results/robustness.{json,md}, figure
+uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
+uv run sdi report --check                      # results/*.md still match results/*.json
+```
+
+### Detector
+
+```text
+uv sync --group tensorrt
+uv run sdi detect-train                        # -> runs/detector
+uv run sdi detect-train --seed 1 --run-dir runs/detector1
+uv run sdi detect-train --seed 2 --run-dir runs/detector2
+uv run sdi detect-evaluate runs/detector runs/detector1 runs/detector2  # -> results/detection.{json,md}
+uv run sdi detect-benchmark                    # -> results/detection_benchmark.{json,md}
+```
+
+### C++ classifier
+
+```text
+uv run sdi parity-fixture /tmp/fixture
+cmake -S cpp -B build -DSDI_FIXTURE=/tmp/fixture
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+build/sdi-classify runs/model.onnx image.jpg ...
+build/sdi-classify --bench 200 runs/model.onnx image.jpg
+```
+
+Or in a container, exactly as in CI, and with the benchmark row of the table in [Runtimes](#runtimes):
+
+```text
+docker build -t sdi-cpp -f cpp/Dockerfile .
+docker run --rm -v "$PWD/runs:/runs:ro" -v "$PWD/data:/data:ro" sdi-cpp \
+    build/sdi-classify --bench 200 /runs/model.onnx /data/neu-det/images/train/inclusion_259.jpg \
+    > results/benchmark_cpp.json
+uv run sdi benchmark
+```
+
+### Browser demo
+
+[The demo](https://benbotsch.github.io/SurfaceDefectInspection/) runs the INT8 model in the browser
+with `onnxruntime-web`, so an image never leaves the computer. A canvas resizes differently from
+OpenCV, so [web/src/preprocess.ts](web/src/preprocess.ts) repeats OpenCV's fixed-point resize. CI
+checks it byte by byte against `cv2.resize`, compares the probabilities of six sample images with
+ONNX Runtime in Python and fails when the Python preprocessing changes without the fixtures.
+
+The demo knows the six classes only. It assigns one of them to any picture, also to steel without a
+defect. Parity is checked for greyscale files. See [web/README.md](web/README.md) to run it.
+
 ## Results
+
+### Classification
 
 The confusion matrices show where the two models differ. The baseline recognises only 10 of 30
 patches and 14 of 30 pitted surfaces, which HOG describes badly. The ResNet18 makes no error on the
@@ -176,7 +270,7 @@ the one behind the ONNX, INT8, Grad-CAM and robustness results.
   <img src="docs/figures/page/training.en.svg" alt="Two line charts over 15 epochs for 3 seeds: the training loss on a log scale falls from 0.23 to 0.0037, the validation macro F1 reaches 1.000.">
 </picture>
 
-## Detection
+### Detection
 
 The classifier assigns one class to a whole image. NEU-DET also has a bounding box for every defect,
 so a second model finds and names each defect. It is an FCOS detector with a ResNet18 feature
@@ -225,7 +319,7 @@ shows the first of three rounds on a quiet machine. The medians of the three rou
 repeat rounds have no file in `results/`. TensorRT 11 takes the precision from the ONNX graph, so
 FP16 is chosen at export, and the decoding of the boxes stays in FP32.
 
-## What the model looks at
+### What the model looks at
 
 Grad-CAM ([Selvaraju et al., 2017](https://arxiv.org/abs/1610.02391)) weights the activations of
 the last residual stage by the gradient of the class score. Brighter regions in the lower row
@@ -242,7 +336,7 @@ fills the whole image.
   <img src="docs/figures/page/gradcam.en.webp" alt="6 test images from NEU-DET, each above the same image with its Grad-CAM map: one correctly classified image per class with its probability. The model misclassifies no test image.">
 </picture>
 
-## Robustness
+### Robustness
 
 The test images were corrupted at five levels each by eight corruptions: Gaussian noise,
 Gaussian blur, a brightness offset, reduced contrast and JPEG compression, which the training
@@ -273,7 +367,7 @@ release. The cause was not the calibration images but the 8-bit weights, which s
 kernel on CPUs without VNNI. Quantising the weights to 7 bits removed it. The full table is in
 [results/robustness.md](results/robustness.md).
 
-## Runtimes
+### Runtimes
 
 The same image through every runtime on the same machine, 200 timed calls after 20 warm-up calls (10
 for the C++ classifier).
@@ -299,18 +393,7 @@ run sent all 180 test images through the C++ preprocessing and the current model
 same class as ONNX Runtime for every image, and the probability of that class agreed to the four
 decimals that `sdi-classify` prints. This run has no file in `results/`.
 
-## Browser demo
-
-[The demo](https://benbotsch.github.io/SurfaceDefectInspection/) runs the INT8 model in the browser
-with `onnxruntime-web`, so an image never leaves the computer. A canvas resizes differently from
-OpenCV, so [web/src/preprocess.ts](web/src/preprocess.ts) repeats OpenCV's fixed-point resize. CI
-checks it byte by byte against `cv2.resize`, compares the probabilities of six sample images with
-ONNX Runtime in Python and fails when the Python preprocessing changes without the fixtures.
-
-The demo knows the six classes only. It assigns one of them to any picture, also to steel without a
-defect. Parity is checked for greyscale files. See [web/README.md](web/README.md) to run it.
-
-## What these numbers do and do not say
+## Limits
 
 NEU-DET is close to saturated for classification, also without overlapping images. One test image is
 worth 0.6 points of accuracy, and the seeds differ by at most two images, which is no evidence that
@@ -335,39 +418,7 @@ blur, strong noise and low contrast, and the INT8 copy depends on the CPU it run
 would need data from that line, augmentation that matches its conditions and images without a
 defect, which neither the classifier nor the detector has seen.
 
-## Design
-
-- **Data.** The images come from the cleaned release
-  [`KeenForgeAI/NEU-DET-corrected`](https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected),
-  which removes duplicate images. The revision is pinned in `src/sdi/dataset.py`, so every run sees
-  the same files. The [split](#data-split) is this project's own, with 1437 training images and 180
-  each for validation and test.
-- **Model.** ResNet18 with ImageNet weights. The images are greyscale, so the first convolution
-  takes one channel, with its pretrained weights summed over the three colour channels. That
-  gives a grey image the same response the RGB version would get.
-- **Augmentation.** Horizontal and vertical flips plus a mild brightness and contrast change. No
-  90-degree rotations, because scratches and rolled-in scale follow the rolling direction. By
-  default each image also gets Gaussian blur, noise and JPEG compression with a probability of 0.3
-  each.
-- **Model selection** uses the validation split only.
-- **ONNX.** Exported at opset 13 with a softmax head and a dynamic batch size. The exporter's
-  `Identity` nodes are removed afterwards, because OpenCV 4.6 DNN (the Ubuntu 24.04 package)
-  cannot import them. A test guards against that.
-- **Parity.** `src/sdi/preprocess.py` and `cpp/src/classifier.cpp` implement the same resize and
-  normalisation. `sdi parity-fixture` writes an untrained model, a synthetic image and the
-  probabilities Python computes, so the C++ test needs neither the dataset nor a trained model.
-  The C++ probabilities match ONNX Runtime to within 7.5e-8, and the test fails above 1e-5. It
-  also checks itself: six plausible porting errors (nearest or area interpolation, the red channel
-  constants, no normalisation, swapped axes, resizing in float) must each exceed the tolerance.
-  The earlier tolerance of 1e-4 let resizing in float pass at 5.4e-5.
-- **INT8.** The softmax stays in float, so the quantised model still returns probabilities. The
-  weights use 7 bits, because 8-bit weights saturate the U8S8 kernel on CPUs without VNNI.
-  Calibration never reads the test split.
-- **Reproducible reports.** Results are written as JSON first. `sdi report` renders the Markdown
-  tables from the JSON, and CI fails when the two disagree. Figures are rendered for light and dark
-  pages from the same files.
-
-## Layout
+## Project layout
 
 ```text
 src/sdi/           dataset, split without overlap, preprocessing, baseline, model, training,
@@ -384,12 +435,21 @@ web/               browser demo in TypeScript with onnxruntime-web
 
 [MODEL_CARD.md](MODEL_CARD.md) summarises intended use, data, metrics and limits of the model.
 
+## Development
+
+```sh
+uv run pytest              # unit tests, ONNX parity, a training smoke test on synthetic images
+uv run pre-commit install  # ruff, clang-format and figkit check before every commit
+```
+
+The rules for contributors and coding agents are in [AGENTS.md](AGENTS.md).
+
 ## Roadmap
 
 - Augmentation against motion blur, which the current augmentation does not transfer to.
 - A GitHub release that ships the FP32 ONNX model too.
 
-## Data licence and citation
+## Data and citation
 
 The full dataset is not part of this repository, and `sdi download` fetches it. The figures in
 `docs/figures/` show a small number of downsized images from the cleaned release
@@ -400,4 +460,6 @@ database has no stated licence. If you use the data, cite the original work:
 > K. Song and Y. Yan, "A noise robust method based on completed local binary patterns for
 > hot-rolled steel strip surface defects," Applied Surface Science, vol. 285, pp. 858-864, 2013.
 
-The code is under the [MIT licence](LICENSE).
+## License
+
+MIT, see [LICENSE](LICENSE).

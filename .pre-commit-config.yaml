@@ -7,9 +7,9 @@ repos:
       - id: check-toml
       # matplotlib ends SVG path lines with a space. Generated files stay as written.
       - id: end-of-file-fixer
-        exclude: ^docs/figures/.*\.svg$
+        exclude: ^docs/(figures|readme)/.*\.svg$
       - id: trailing-whitespace
-        exclude: ^docs/figures/.*\.svg$
+        exclude: ^docs/(figures|readme)/.*\.svg$
       - id: check-added-large-files
         args: [--maxkb=1024]
   # Same version as figurekit in uv.lock.
