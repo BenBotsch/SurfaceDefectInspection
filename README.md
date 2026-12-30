@@ -25,7 +25,8 @@ classes, from a classical HOG + linear SVM baseline to a fine-tuned ResNet18. Th
 to ONNX and runs in three places that must agree: PyTorch, ONNX Runtime and a small C++ classifier
 built on OpenCV DNN, which has its own preprocessing and a parity test against Python. An INT8 copy
 of the model, a robustness study and a latency benchmark show what changes on the way from a
-notebook result to an inspection station.
+notebook result to an inspection station. A [detector](#detection) also marks where the defects are
+and runs in PyTorch, ONNX Runtime and TensorRT.
 
 The case study with context and results is on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/projects/surface-defect-inspection/).
 
@@ -91,6 +92,17 @@ uv run figkit check docs/figures docs/figures/page  # pairs, transparency and fi
 uv run sdi robustness                          # -> results/robustness.{json,md}, figure
 uv run sdi benchmark                           # INT8 model, -> results/benchmark.{json,md}
 uv run sdi report --check                      # results/*.md still match results/*.json
+```
+
+The detector. TensorRT is an extra group and needs Windows and a CUDA GPU:
+
+```text
+uv sync --group tensorrt
+uv run sdi detect-train                        # -> runs/detector
+uv run sdi detect-train --seed 1 --run-dir runs/detector1
+uv run sdi detect-train --seed 2 --run-dir runs/detector2
+uv run sdi detect-evaluate runs/detector runs/detector1 runs/detector2  # -> results/detection.{json,md}
+uv run sdi detect-benchmark                    # -> results/detection_benchmark.{json,md}
 ```
 
 The C++ classifier needs CMake and OpenCV 4 with the DNN module (`libopencv-dev` on Ubuntu 24.04):
@@ -164,6 +176,55 @@ the one behind the ONNX, INT8, Grad-CAM and robustness results.
   <img src="docs/figures/page/training.en.svg" alt="Two line charts over 15 epochs for 3 seeds: the training loss on a log scale falls from 0.23 to 0.0037, the validation macro F1 reaches 1.000.">
 </picture>
 
+## Detection
+
+The classifier assigns one class to a whole image. NEU-DET also has a bounding box for every defect,
+so a second model finds and names each defect. It is an FCOS detector with a ResNet18 feature
+pyramid, trained for 30 epochs on the same [split](#data-split).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/detections-dark.webp">
+  <img alt="One test image per class, with the labelled boxes above and the boxes found by the detector below. Scratches match well. Most other classes get additional overlapping boxes, crazing and rolled-in scale the most" src="docs/figures/detections.webp">
+</picture>
+
+Upper row: the labels. Lower row: the detector.
+
+| Class | Boxes | AP50 | AP50-95 |
+| --- | ---: | ---: | ---: |
+| crazing | 70 | 0.296 ± 0.023 | 0.086 ± 0.008 |
+| inclusion | 71 | 0.754 ± 0.019 | 0.386 ± 0.031 |
+| patches | 104 | 0.906 ± 0.004 | 0.515 ± 0.008 |
+| pitted_surface | 47 | 0.685 ± 0.034 | 0.314 ± 0.020 |
+| rolled-in_scale | 60 | 0.541 ± 0.015 | 0.182 ± 0.016 |
+| scratches | 52 | 0.877 ± 0.055 | 0.309 ± 0.045 |
+| **all** | 404 | **0.676 ± 0.014** | **0.299 ± 0.012** |
+
+Detection is far from saturated, unlike the classification. Patches and scratches are found
+reliably at an IoU of 0.5. Crazing is the weak class. It covers the surface without a clear border,
+and in the figure the detector places several overlapping boxes where the label has one. Pitted
+surface and rolled-in scale show the same, patches and inclusions to a lesser degree. The low
+AP50-95 says that many boxes are roughly right but not tight.
+
+These numbers cannot be compared with NEU-DET results on other splits, because the random split of
+the release has overlapping images in training and test.
+
+Only the network runs in the runtime. Thresholding and non-maximum suppression are shared NumPy
+code, so each runtime can be checked with the average precision of the whole test split (seed 0):
+
+| Runtime | Device | AP50 | AP50-95 | Model size | Median latency | p95 latency |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| ONNX Runtime FP32 | Intel Core (Comet Lake), 6 threads | 0.667 | 0.289 | 76.6 MB | 40.31 ms | 55.53 ms |
+| PyTorch CUDA FP32 | NVIDIA Quadro RTX 4000 | 0.667 | 0.289 | 76.5 MB | 18.72 ms | 23.30 ms |
+| TensorRT FP32 | NVIDIA Quadro RTX 4000 | 0.667 | 0.289 | 132.2 MB | 10.15 ms | 10.41 ms |
+| TensorRT FP16 | NVIDIA Quadro RTX 4000 | 0.666 | 0.290 | 43.1 MB | 8.87 ms | 9.74 ms |
+
+TensorRT keeps the average precision and takes about half the time of PyTorch on the same card. The
+times include preprocessing, the copies to and from the card and non-maximum suppression. The table
+shows the first of three rounds on a quiet machine. The medians of the three rounds were 10.1 to
+10.2 ms for FP32 and 8.8 to 8.9 ms for FP16, so FP16 saves a little over one millisecond. The two
+repeat rounds have no file in `results/`. TensorRT 11 takes the precision from the ONNX graph, so
+FP16 is chosen at export, and the decoding of the boxes stays in FP32.
+
 ## What the model looks at
 
 Grad-CAM ([Selvaraju et al., 2017](https://arxiv.org/abs/1610.02391)) weights the activations of
@@ -215,8 +276,7 @@ kernel on CPUs without VNNI. Quantising the weights to 7 bits removed it. The fu
 ## Runtimes
 
 The same image through every runtime on the same machine, 200 timed calls after 20 warm-up calls (10
-for the C++ classifier). The latencies are from a busy machine and do not allow a comparison of the
-runtimes, see [Results at a glance](#results-at-a-glance).
+for the C++ classifier).
 
 | Runtime | Device | Test accuracy | Model size | Median latency | p95 latency |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -272,8 +332,8 @@ shows a single defect class. The baseline shows why learned features matter here
 that the model would hold up on a different line, camera or defect mix. The robustness study points
 the same way. The model tolerates mild corruption but loses accuracy under motion
 blur, strong noise and low contrast, and the INT8 copy depends on the CPU it runs on. A deployment
-would need data from that line, augmentation that matches its conditions and a detection or
-segmentation model instead of a classifier.
+would need data from that line, augmentation that matches its conditions and images without a
+defect, which neither the classifier nor the detector has seen.
 
 ## Design
 
@@ -311,11 +371,13 @@ segmentation model instead of a classifier.
 
 ```text
 src/sdi/           dataset, split without overlap, preprocessing, baseline, model, training,
-                   metrics, ONNX export, INT8, Grad-CAM, robustness, benchmark, figures, CLI
+                   metrics, ONNX export, INT8, Grad-CAM, robustness, benchmark, detector,
+                   TensorRT, figures, CLI
 src/sdi/splits/    image names of the training, validation and test split
 tests/             pytest
 cpp/               C++ classifier with a benchmark mode, parity test, CMake, Dockerfile
-results/           split, metrics, predictions, per-seed results, robustness and benchmark tables
+results/           split, metrics, predictions, per-seed results, robustness, detection and
+                   benchmark tables
 docs/figures/      README figures, light and dark, transparent for other web pages
 web/               browser demo in TypeScript with onnxruntime-web
 ```
@@ -324,8 +386,6 @@ web/               browser demo in TypeScript with onnxruntime-web
 
 ## Roadmap
 
-- Detection with the bounding boxes that NEU-DET provides, which matches real inspection better
-  than whole-image classification.
 - Augmentation against motion blur, which the current augmentation does not transfer to.
 - A GitHub release that ships the FP32 ONNX model too.
 

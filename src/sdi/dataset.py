@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+import numpy as np
+import numpy.typing as npt
 
 REPOSITORY = "KeenForgeAI/NEU-DET-corrected"
 REVISION = "cbb799e5e5b8198d6228d94778f835082e42883c"
@@ -45,6 +47,17 @@ class Sample:
 
     path: Path
     label: int
+
+
+@dataclass(frozen=True, slots=True)
+class Boxes:
+    """The defects of one image: N class indices and an N x 4 array of corners.
+
+    Corners are ``x1, y1, x2, y2`` as a share of the image width and height.
+    """
+
+    labels: npt.NDArray[np.int64]
+    corners: npt.NDArray[np.float32]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +115,29 @@ def load_release_split(root: Path, split: Split) -> list[Sample]:
     return [_sample(root, name, (split,)) for name in listing.read_text(encoding="utf-8").split()]
 
 
+def load_boxes(sample: Sample) -> Boxes:
+    """The bounding boxes of an image, from the YOLO label file of the release.
+
+    Raises:
+        DatasetError: If the label file is missing, empty or malformed.
+    """
+    images = sample.path.parent
+    path = images.parents[1] / "labels" / images.name / f"{sample.path.stem}.txt"
+    if not path.is_file():
+        raise DatasetError(f"{path} is missing; run `sdi download`")
+    try:
+        rows = np.array(
+            [[float(v) for v in line.split()] for line in path.read_text("utf-8").splitlines()]
+        ).reshape(-1, 5)
+    except ValueError as error:
+        raise DatasetError(f"{path} is not a YOLO label file") from error
+    labels, centre, size = rows[:, 0].astype(np.int64), rows[:, 1:3], rows[:, 3:]
+    if len(rows) == 0 or labels.min() < 0 or labels.max() >= len(CLASSES) or size.min() <= 0:
+        raise DatasetError(f"{path} has no boxes, an unknown class or an empty box")
+    corners = np.concatenate([centre - size / 2, centre + size / 2], axis=1)
+    return Boxes(labels, np.clip(corners, 0, 1).astype(np.float32))
+
+
 def _sample(root: Path, name: str, folders: Sequence[str]) -> Sample:
     for folder in folders:
         path = root / "images" / folder / f"{name}.jpg"
@@ -111,9 +147,10 @@ def _sample(root: Path, name: str, folders: Sequence[str]) -> Sample:
 
 
 def remote_files(client: httpx.Client) -> Iterator[RemoteFile]:
-    """The images and split lists of the pinned revision, following the API's pages."""
+    """The images, box labels and split lists of the pinned revision, following the API's pages."""
     base = f"https://huggingface.co/api/datasets/{REPOSITORY}/tree/{REVISION}"
-    for folder in ("ImageSets", *(f"images/{split}" for split in SPLITS)):
+    folders = [f"{kind}/{split}" for kind in ("images", "labels") for split in SPLITS]
+    for folder in ("ImageSets", *folders):
         url: str | None = f"{base}/{folder}"
         while url is not None:
             response = client.get(url)

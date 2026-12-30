@@ -28,9 +28,11 @@ from figkit import Caption, Theme, number
 from figkit.language import speaking
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import MaxNLocator
 
-from sdi.dataset import CLASSES, Sample
+from sdi.dataset import CLASSES, Boxes, Sample
+from sdi.detector import DETECTION_SIZE, Detections
 from sdi.metrics import Report, abbreviate
 from sdi.preprocess import read_gray
 
@@ -256,6 +258,68 @@ def samples_figure(samples: Sequence[Sample], per_class: int = 3) -> Draw:
                 ax.imshow(read_gray(sample.path), cmap="gray", vmin=0, vmax=255)
                 _image_axes(ax)
             # Two-word names take two lines, so that neighbouring titles do not meet.
+            axes[0, col].set_title(
+                CLASSES[col].replace("_", "\n"),
+                loc="center",
+                fontsize=_SIZE["label"],
+                color=theme.ink,
+                linespacing=1.2,
+            )
+        figure.subplots_adjust(
+            left=0,
+            right=1,
+            bottom=0,
+            top=grid_height / (grid_height + title),
+            wspace=gap,
+            hspace=gap,
+        )
+        return figure
+
+    return draw
+
+
+def detections_figure(
+    samples: Sequence[Sample],
+    truth: Sequence[Boxes],
+    found: Sequence[Detections],
+    min_score: float = 0.3,
+) -> Draw:
+    """The first image of each class with its true boxes above the same image with detections.
+
+    The choice does not look at the detections, so the figure shows typical and not best cases.
+    """
+    chosen = [next(i for i, s in enumerate(samples) if s.label == c) for c in range(len(CLASSES))]
+    gap, title = 0.05, 0.45
+    cell = _GRID_WIDTH / (len(CLASSES) + (len(CLASSES) - 1) * gap)
+    grid_height = cell * (2 + gap)
+
+    def draw(theme: Theme) -> Figure:
+        figure, axes = plt.subplots(
+            2, len(CLASSES), figsize=(_GRID_WIDTH, grid_height + title), squeeze=False
+        )
+        for col, index in enumerate(chosen):
+            image = read_gray(samples[index].path)
+            confident = found[index].scores >= min_score
+            shown: list[npt.NDArray[np.float32]] = [
+                truth[index].corners,
+                (found[index].corners[confident] / DETECTION_SIZE).astype(np.float32),
+            ]
+            for row, corners in enumerate(shown):
+                ax = axes[row, col]
+                ax.imshow(image, cmap="gray", vmin=0, vmax=255)
+                _image_axes(ax)
+                for x1, y1, x2, y2 in (corners * len(image)).tolist():
+                    # The photographs are grey in both themes, so the box colours are fixed.
+                    ax.add_patch(
+                        Rectangle(
+                            (x1 - 0.5, y1 - 0.5),
+                            x2 - x1,
+                            y2 - y1,
+                            fill=False,
+                            linewidth=1.4,
+                            edgecolor=("#4cc9f0", "#ffb000")[row],
+                        )
+                    )
             axes[0, col].set_title(
                 CLASSES[col].replace("_", "\n"),
                 loc="center",
