@@ -4,3 +4,8 @@ runs/
 build/
 web/
 .git/
+.tmp/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+**/__pycache__/

@@ -5,7 +5,7 @@ published with GitHub Pages from `main`.
 
 ## Run it
 
-Needs Node 22. The model is not in git. Copy `runs/model_int8.onnx` to `public/model/`, or download
+Needs Node 22.18 or newer. The model is not in git. Copy `runs/model_int8.onnx` to `public/model/`, or download
 it from the release `model-int8-v1`.
 
 ```text

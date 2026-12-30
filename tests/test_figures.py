@@ -11,7 +11,8 @@ from figkit.language import speaking
 from PIL import Image
 
 from sdi import cli, figures
-from sdi.dataset import CLASSES, Sample
+from sdi.dataset import CLASSES, Boxes, Sample
+from sdi.detector import DETECTION_SIZE, Detections
 from sdi.metrics import evaluate
 
 
@@ -55,7 +56,13 @@ def test_every_figure_is_written_transparent_for_light_and_dark_pages(tmp_path: 
     labels = list(range(len(CLASSES)))
     report = evaluate("m", "test", CLASSES, labels, labels[::-1])
     history = [{"epoch": 1, "loss": 0.5, "val_macro_f1": 0.8}]
+    corners = np.array([[0.2, 0.2, 0.7, 0.6]], dtype=np.float32)
+    boxes = [Boxes(np.array([c]), corners) for c in labels]
+    found = [
+        Detections(corners * DETECTION_SIZE, np.array([0.9], np.float32), b.labels) for b in boxes
+    ]
     jobs = {
+        "detections": (figures.detections_figure(samples, boxes, found), figures.PHOTO),
         "samples": (figures.samples_figure(samples, per_class=1), figures.PHOTO),
         "confusion": (figures.confusion_figure([report, report]), figures.CHART),
         "per_class_f1": (figures.per_class_figure(report, report), figures.CHART),

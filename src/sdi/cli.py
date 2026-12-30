@@ -17,9 +17,25 @@ from sdi.dataset import (
     SPLIT_LISTS,
     SPLITS,
     download,
+    load_boxes,
     load_release_split,
     load_split,
 )
+from sdi.detection_metrics import (
+    average_precision,
+    detection_benchmark_to_markdown,
+    detection_to_markdown,
+)
+from sdi.detection_runtimes import (
+    OnnxDetector,
+    RawOutput,
+    RuntimeUnavailableError,
+    TensorRtDetector,
+    build_engine,
+    export_detector,
+)
+from sdi.detection_train import DetectionConfig, load_detector, train_detector
+from sdi.detector import RawDetector, detect, select, to_detection_tensor
 from sdi.export import (
     OnnxClassifier,
     calibration_samples,
@@ -44,12 +60,13 @@ from sdi.overlap import (
     split_to_markdown,
     split_without_overlap,
 )
-from sdi.preprocess import Image, read_gray, to_tensor
+from sdi.preprocess import Image, Tensor, read_gray, to_tensor
 from sdi.robustness import evaluate_robustness, robustness_to_markdown
 from sdi.train import TrainConfig, image_probabilities, load, probabilities, train
 
 DATA = Path("data/neu-det")
 RUNS = Path("runs")
+DETECTOR = RUNS / "detector"
 RESULTS = Path("results")
 FIGURES = Path("docs/figures")
 # Figures without their title per language for the portfolio, with their texts in figures.json.
@@ -76,20 +93,31 @@ def _write(report: Report, name: str, extra: dict[str, object] | None = None) ->
     print(to_markdown(report))
 
 
+def _seeds_markdown(data: dict[str, Any]) -> str:
+    s = data["summary"]
+    summary = SeedSummary(tuple(s["seeds"]), tuple(s["accuracy"]), tuple(s["macro_f1"]))
+    return seeds_to_markdown(data["model"], summary)
+
+
+# The first key that a results file contains decides how it is rendered.
+RENDERERS: dict[str, Callable[[dict[str, Any]], str]] = {
+    "confusion": lambda d: to_markdown(Report.from_dict(d)),
+    "summary": _seeds_markdown,
+    "benchmark": lambda d: benchmark_to_markdown(d["benchmark"], d["note"]),
+    "detection": detection_to_markdown,
+    "detection_benchmark": lambda d: detection_benchmark_to_markdown(
+        d["detection_benchmark"], d["note"]
+    ),
+    "robustness": robustness_to_markdown,
+    "split": split_to_markdown,
+}
+
+
 def render(data: dict[str, Any]) -> str | None:
     """The Markdown of a results JSON file, or None for files without one."""
-    if "confusion" in data:
-        return to_markdown(Report.from_dict(data))
-    if "summary" in data:
-        s = data["summary"]
-        summary = SeedSummary(tuple(s["seeds"]), tuple(s["accuracy"]), tuple(s["macro_f1"]))
-        return seeds_to_markdown(data["model"], summary)
-    if "benchmark" in data:
-        return benchmark_to_markdown(data["benchmark"], data["note"])
-    if "robustness" in data:
-        return robustness_to_markdown(data)
-    if "split" in data:
-        return split_to_markdown(data)
+    for key, renderer in RENDERERS.items():
+        if key in data:
+            return renderer(data)
     return None
 
 
@@ -465,9 +493,113 @@ def _robustness(data: Path, run_dir: Path) -> None:
     _write_manifest()
 
 
+def _detect_evaluate(data: Path, run_dirs: list[Path]) -> None:
+    import figkit  # noqa: PLC0415
+
+    from sdi import figures  # noqa: PLC0415
+
+    test = load_split(data, "test")
+    truth = [load_boxes(s) for s in test]
+    images = [read_gray(s.path) for s in test]
+    runs = []
+    for run_dir in run_dirs:
+        config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        history = json.loads((run_dir / "history.json").read_text(encoding="utf-8"))
+        found = detect(
+            RawDetector(load_detector(run_dir / "model.pt", _device())).to(_device()),
+            images,
+            _device(),
+        )
+        result = average_precision(truth, found, CLASSES)
+        runs.append({"seed": int(config["seed"]), **result.to_dict(), "history": history})
+        if run_dir == run_dirs[0]:
+            draw = figures.detections_figure(test, truth, found)
+            for path in figkit.render(FIGURES, "detections", draw, figures.PHOTO):
+                print(f"wrote {path}")
+    labels = np.concatenate([b.labels for b in truth])
+    summary = {
+        "model": "FCOS with ResNet18",
+        "split": "test",
+        "images": len(test),
+        "boxes": len(labels),
+        "class_boxes": {c: int(np.sum(labels == i)) for i, c in enumerate(CLASSES)},
+        "detection": sorted(runs, key=lambda r: r["seed"]),
+        "note": (
+            "AP50 counts a detection as correct from an IoU of 0.5, AP50-95 is the COCO mean over "
+            "the thresholds from 0.5 to 0.95. Values are the mean and the standard deviation over "
+            "the seeds. Each run keeps the epoch with the best validation AP50-95."
+        ),
+    }
+    _write_json("detection", summary)
+    write_text(RESULTS / "detection.md", detection_to_markdown(summary) + "\n")
+    print(detection_to_markdown(summary))
+
+
+def _detect_benchmark(data: Path, run_dir: Path, iterations: int) -> None:
+    test = load_split(data, "test")
+    truth = [load_boxes(s) for s in test]
+    images = [read_gray(s.path) for s in test]
+    weights = run_dir / "model.pt"
+    fp32 = export_detector(load_detector(weights), run_dir / "model.onnx")
+    cpu = f"{platform.processor() or 'unknown CPU'}, {torch.get_num_threads()} threads"
+    runtimes: list[tuple[str, str, Path, Callable[[Tensor], RawOutput]]] = [
+        ("ONNX Runtime FP32", cpu, fp32, OnnxDetector(fp32))
+    ]
+    if torch.cuda.is_available():
+        gpu = torch.cuda.get_device_name()
+        model = RawDetector(load_detector(weights, _device())).to(_device()).eval()
+
+        def pytorch(tensor: Tensor) -> RawOutput:
+            with torch.inference_mode():
+                scores, corners = model(torch.from_numpy(tensor)[None].to(_device()))
+                return scores[0].cpu().numpy(), corners[0].cpu().numpy()
+
+        runtimes.append(("PyTorch CUDA FP32", gpu, weights, pytorch))
+        half = export_detector(load_detector(weights), run_dir / "model_fp16.onnx", half=True)
+        try:
+            for name, source in (("FP32", fp32), ("FP16", half)):
+                engine = build_engine(source, source.with_suffix(".engine"))
+                runtimes.append((f"TensorRT {name}", gpu, engine, TensorRtDetector(engine)))
+        except RuntimeUnavailableError as error:
+            raise SystemExit(str(error)) from error
+    rows = []
+    for name, device, path, run in runtimes:
+        found = [select(*run(to_detection_tensor(i))) for i in images]
+        result = average_precision(truth, found, CLASSES)
+
+        def call(run: Callable[[Tensor], RawOutput] = run) -> object:
+            return select(*run(to_detection_tensor(images[0])))
+
+        timing = time_call(call, iterations)
+        rows.append(
+            {
+                "runtime": name,
+                "device": device,
+                "ap": round(result.ap, 4),
+                "ap50": round(result.ap50, 4),
+                "size_mb": round(_megabytes(path), 2),
+                "median_ms": round(timing.median_ms, 2),
+                "p95_ms": round(timing.p95_ms, 2),
+            }
+        )
+    note = (
+        "Batch 1, with one test image decoded beforehand. Preprocessing, inference, the copy to "
+        "and from the GPU and non-maximum suppression are timed together over "
+        f"{iterations} calls after 20 warm-up calls. Average precision is from the full test "
+        "split through the same runtime."
+    )
+    markdown = detection_benchmark_to_markdown(rows, note)
+    print(markdown)
+    if not torch.cuda.is_available():
+        print("Not stored in results/, because the GPU runtimes are missing without CUDA.")
+        return
+    _write_json("detection_benchmark", {"detection_benchmark": rows, "note": note})
+    write_text(RESULTS / "detection_benchmark.md", markdown + "\n")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="sdi", description="Steel surface defect classification on NEU-DET."
+        prog="sdi", description="Steel surface defect classification and detection on NEU-DET."
     )
     parser.add_argument("--data", type=Path, default=DATA, help="dataset directory")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -507,6 +639,21 @@ def _parser() -> argparse.ArgumentParser:
         "robustness", help="accuracy of all models on corrupted test images"
     )
     robust_cmd.add_argument("--run-dir", type=Path, default=RUNS)
+    detect_train = sub.add_parser(
+        "detect-train", help="train the FCOS detector, best epoch by validation AP"
+    )
+    detect_train.add_argument("--epochs", type=int, default=DetectionConfig().epochs)
+    detect_train.add_argument("--seed", type=int, default=DetectionConfig().seed)
+    detect_train.add_argument("--run-dir", type=Path, default=DETECTOR, help="output directory")
+    detect_eval = sub.add_parser(
+        "detect-evaluate", help="average precision of detector runs on the test split"
+    )
+    detect_eval.add_argument("run_dirs", type=Path, nargs="+", metavar="RUN_DIR")
+    detect_bench = sub.add_parser(
+        "detect-benchmark", help="time the detector in PyTorch, ONNX Runtime and TensorRT"
+    )
+    detect_bench.add_argument("--run-dir", type=Path, default=DETECTOR)
+    detect_bench.add_argument("--iterations", type=int, default=200)
     fixture = sub.add_parser("parity-fixture", help="write the fixture of the C++ parity test")
     fixture.add_argument("directory", type=Path)
     return parser
@@ -522,6 +669,15 @@ def _train(args: argparse.Namespace) -> None:
         epochs=args.epochs, seed=args.seed, corruption_augmentation=args.corruption_augmentation
     )
     train(load_split(args.data, "train"), load_split(args.data, "val"), args.run_dir, config)
+
+
+def _detect_train(args: argparse.Namespace) -> None:
+    train_detector(
+        load_split(args.data, "train"),
+        load_split(args.data, "val"),
+        args.run_dir,
+        DetectionConfig(epochs=args.epochs, seed=args.seed),
+    )
 
 
 def _report(args: argparse.Namespace) -> None:
@@ -543,6 +699,9 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], object]] = {
     "gradcam": lambda a: _gradcam(a.data, a.run_dir),
     "benchmark": lambda a: _benchmark(a.data, a.run_dir, a.iterations),
     "robustness": lambda a: _robustness(a.data, a.run_dir),
+    "detect-train": _detect_train,
+    "detect-evaluate": lambda a: _detect_evaluate(a.data, a.run_dirs),
+    "detect-benchmark": lambda a: _detect_benchmark(a.data, a.run_dir, a.iterations),
     "parity-fixture": lambda a: print(parity_fixture(a.directory)),
 }
 

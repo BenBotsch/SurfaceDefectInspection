@@ -15,11 +15,21 @@ updates:
     ignore:
       - dependency-name: torch
       - dependency-name: torchvision
+      # OpenCV 5 drops HOGDescriptor, see pyproject.toml.
+      - dependency-name: opencv-python-headless
+        versions: [">=5"]
   - package-ecosystem: npm
     directory: /web
     target-branch: develop
     schedule:
       interval: monthly
+    # Major versions are updated by hand: TypeScript 7 fails the web job, and @types/node has to match
+    # the Node version in web/package.json.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /cpp
     target-branch: develop

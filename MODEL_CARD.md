@@ -65,6 +65,28 @@ of 5 pixels and 0.539 at 15. The INT8 model stays within four points of the floa
 are from seed 0 only, and other training runs may differ on corrupted images.
 [results/robustness.md](results/robustness.md) has every level.
 
+## Detector
+
+A second model, FCOS with a ResNet18 feature pyramid, returns boxes with a class and a score for a
+256 x 256 input. It uses the same split and starts from the same ImageNet weights. Training takes 30
+epochs with flips and a mild brightness and contrast change, and the epoch with the best validation
+AP50-95 is kept. `sdi detect-train` produces the weights, `sdi detect-benchmark` the ONNX files and
+the TensorRT engines. An engine only runs on the GPU type it was built for.
+
+| Class | Boxes | AP50 | AP50-95 |
+| --- | ---: | ---: | ---: |
+| crazing | 70 | 0.296 ± 0.023 | 0.086 ± 0.008 |
+| inclusion | 71 | 0.754 ± 0.019 | 0.386 ± 0.031 |
+| patches | 104 | 0.906 ± 0.004 | 0.515 ± 0.008 |
+| pitted_surface | 47 | 0.685 ± 0.034 | 0.314 ± 0.020 |
+| rolled-in_scale | 60 | 0.541 ± 0.015 | 0.182 ± 0.016 |
+| scratches | 52 | 0.877 ± 0.055 | 0.309 ± 0.045 |
+| **all** | 404 | **0.676 ± 0.014** | **0.299 ± 0.012** |
+
+Mean and standard deviation over the seeds 0, 1 and 2 on the 180 test images. Crazing has no clear
+border and is found badly. Every image in the data has a defect, so the rate of false alarms on
+good steel is unknown.
+
 ## Limits
 
 The test split comes from the same source and the same acquisition as the training data, so the
