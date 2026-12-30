@@ -38,13 +38,9 @@ keeps all images with a detected overlap together.
 | Model | Test accuracy | Macro F1 | Model size | CPU latency |
 | --- | ---: | ---: | ---: | ---: |
 | HOG + linear SVM | 0.611 | 0.599 | n/a | n/a |
-| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 | 44.8 MB | 424.7 ms |
-| ResNet18 seed 0, ONNX Runtime FP32 | 1.000 | 1.000 | 44.7 MB | 25.6 ms |
-| ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 | 11.3 MB | 14.4 ms |
-
-The latencies in this README were measured while other programs used all CPU cores, so they are far
-too high and will be replaced. On a quiet machine the same network took 21.6 ms in PyTorch, 9.4 ms in
-ONNX Runtime and 4.8 ms as INT8 (`results/benchmark.md` at commit `9079c89`).
+| ResNet18, mean ± std over seeds 0, 1 and 2 | 0.996 ± 0.006 | 0.996 ± 0.006 | 44.8 MB | 19.4 ms |
+| ResNet18 seed 0, ONNX Runtime FP32 | 1.000 | 1.000 | 44.7 MB | 6.1 ms |
+| ResNet18 seed 0, ONNX Runtime INT8 | 1.000 | 1.000 | 11.3 MB | 4.6 ms |
 
 Latency is the median for one image at batch size 1, including preprocessing, on a desktop Intel
 CPU (Comet Lake, 6 threads). The PyTorch figure is for the same model in eager mode. Every number
@@ -224,11 +220,11 @@ runtimes, see [Results at a glance](#results-at-a-glance).
 
 | Runtime | Device | Test accuracy | Model size | Median latency | p95 latency |
 | --- | --- | ---: | ---: | ---: | ---: |
-| PyTorch | Intel Core (Comet Lake), 6 threads | 1.000 | 44.8 MB | 424.67 ms | 1525.09 ms |
-| PyTorch | NVIDIA Quadro RTX 4000 | 1.000 | 44.8 MB | 7.47 ms | 14.07 ms |
-| ONNX Runtime FP32 | Intel Core (Comet Lake), 6 threads | 1.000 | 44.7 MB | 25.65 ms | 66.62 ms |
-| ONNX Runtime INT8 | Intel Core (Comet Lake), 6 threads | 1.000 | 11.3 MB | 14.41 ms | 36.64 ms |
-| OpenCV DNN (C++) | same CPU, Docker on WSL2, 12 threads | n/a | 44.7 MB | 48.95 ms | 72.58 ms |
+| PyTorch | Intel Core (Comet Lake), 6 threads | 1.000 | 44.8 MB | 19.44 ms | 22.31 ms |
+| PyTorch | NVIDIA Quadro RTX 4000 | 1.000 | 44.8 MB | 3.42 ms | 4.56 ms |
+| ONNX Runtime FP32 | Intel Core (Comet Lake), 6 threads | 1.000 | 44.7 MB | 6.07 ms | 8.13 ms |
+| ONNX Runtime INT8 | Intel Core (Comet Lake), 6 threads | 1.000 | 11.3 MB | 4.62 ms | 5.63 ms |
+| OpenCV DNN (C++) | same CPU, Docker on WSL2, 12 threads | n/a | 44.7 MB | 12.23 ms | 14.64 ms |
 
 INT8 quantisation is static, with per-channel 7-bit weights in the QDQ format, and calibrated on the
 first 20 training images of each class. Percentile calibration was chosen over min-max and entropy

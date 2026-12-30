@@ -1,1 +1,1 @@
-{"runtime": "OpenCV DNN (C++)", "opencv": "4.6.0", "threads": 12, "iterations": 200, "median_ms": 48.950, "p95_ms": 72.583}
+{"runtime": "OpenCV DNN (C++)", "opencv": "4.6.0", "threads": 12, "iterations": 200, "median_ms": 12.232, "p95_ms": 14.642}

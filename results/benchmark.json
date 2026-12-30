@@ -5,40 +5,40 @@
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
       "accuracy": 1.0,
       "size_mb": 44.77,
-      "median_ms": 424.67,
-      "p95_ms": 1525.09
+      "median_ms": 19.44,
+      "p95_ms": 22.31
     },
     {
       "runtime": "PyTorch CUDA",
       "device": "Quadro RTX 4000",
       "accuracy": 1.0,
       "size_mb": 44.77,
-      "median_ms": 7.47,
-      "p95_ms": 14.07
+      "median_ms": 3.42,
+      "p95_ms": 4.56
     },
     {
       "runtime": "ONNX Runtime FP32",
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
       "accuracy": 1.0,
       "size_mb": 44.68,
-      "median_ms": 25.65,
-      "p95_ms": 66.62
+      "median_ms": 6.07,
+      "p95_ms": 8.13
     },
     {
       "runtime": "ONNX Runtime INT8",
       "device": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel, 6 threads",
       "accuracy": 1.0,
       "size_mb": 11.29,
-      "median_ms": 14.41,
-      "p95_ms": 36.64
+      "median_ms": 4.62,
+      "p95_ms": 5.63
     },
     {
       "runtime": "OpenCV DNN (C++)",
       "device": "same CPU, Docker on WSL2, 12 threads",
       "accuracy": null,
       "size_mb": 44.68,
-      "median_ms": 48.95,
-      "p95_ms": 72.58
+      "median_ms": 12.23,
+      "p95_ms": 14.64
     }
   ],
   "note": "Batch 1, with one test image decoded beforehand. Preprocessing and inference are timed together over 200 calls after 20 warm-up calls. The C++ classifier reads the FP32 model and matches ONNX Runtime in the parity test, so its accuracy was not measured separately."
